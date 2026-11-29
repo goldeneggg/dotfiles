@@ -7,3 +7,6 @@ prefix = "ctrl+t"
 name = "terminal"
 #name = "tokyo-night"
 auto_switch = false
+
+[ui.toast]
+delivery = "system"
