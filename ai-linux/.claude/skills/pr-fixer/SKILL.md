@@ -252,6 +252,8 @@ PRコメント返信は、ローカル環境を知らないレビュアーが単
 
 ### Phase 8: 指定された後処理を行う
 
+外部へ投稿・更新するコマンド（PR本文・Issue本文の更新、コメント投稿、review requestなど）は、1回の操作ごとに単独で実行する。本文はWriteツールでセッション固有の一時ファイルへ保存し、`--body-file` などにはリテラルの絶対パスを渡す。シェル変数・heredoc・`&&` 等の連結は使わない。許可ルールとの照合を確実にし、照合に失敗して権限分類器の判断に回るのを避けるためである。
+
 #### ステージング・commit・pushと本文更新
 
 コード変更があり、Phase 7の進行条件を満たした場合に次を実行する。
@@ -297,7 +299,7 @@ PRコメント返信は、ローカル環境を知らないレビュアーが単
 `--commit-push-reply` 指定時に実行する。コード変更がある場合は、PR本文の更新・反映確認と `--issue` 指定時のIssue本文の同期（いずれも変更不要の確認を含む）まで完了してから進む。コードを変更しない判断が確定し、Phase 7から直接進んだ場合は、commit・push・本文更新を行わずに返信する。
 
 1. Phase 7で報告した判定・修正・検証結果に基づき、「PRコメント返信の記述」に従って返信本文を作成する。
-2. `discussion_r<ID>` なら、対象コメントが返信の場合は `in_reply_to`、それ以外は `ID` をスレッド先頭コメントIDとして `gh api repos/{owner}/{repo}/pulls/{PR}/comments -f body={reply} -F in_reply_to={thread_root_id}` で同じthreadへ投稿する。それ以外なら `gh pr comment {PR} --body {quoted_reply}` で引用付き新規コメントを投稿する。投稿に失敗した場合はreview requestを行わず、投稿先・エラー・残作業を報告する。
+2. `discussion_r<ID>` なら、対象コメントが返信の場合は `in_reply_to`、それ以外は `ID` をスレッド先頭コメントIDとして `gh api repos/{owner}/{repo}/pulls/{PR}/comments -F body=@{reply_path} -F in_reply_to={thread_root_id}` で同じthreadへ投稿する。それ以外なら `gh pr comment {PR} --repo {owner}/{repo} --body-file {reply_path}` で引用付き新規コメントを投稿する。投稿に失敗した場合はreview requestを行わず、投稿先・エラー・残作業を報告する。
 3. `--request-review` 指定時は、返信投稿の成功後に限り、元コメント投稿者がbotでなく、Phase 1で取得した既存reviewのauthor集合に含まれる場合は `gh pr edit {PR} --add-reviewer {login}` でreview requestする。ユーザーが集合に含まれない場合とbotの場合はrequestを行わず、その理由を報告する。review requestだけが失敗した場合は、返信済みであることとエラーを分けて報告する。
 
 #### 後処理の結果報告
