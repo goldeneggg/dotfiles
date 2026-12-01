@@ -102,6 +102,7 @@ export MY_BREW_PKGS=( \
   "terminal-notifier" \
   "copilot-cli" \
   "btop" \
+  "cloud-sql-proxy" \
 )
 
 export MY_BREW_CASKS=( \
