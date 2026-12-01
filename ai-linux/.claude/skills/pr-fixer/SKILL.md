@@ -1,6 +1,6 @@
 ---
 name: pr-fixer
-description: 指定したGitHub PRの単一レビューコメントまたはCI失敗を、タスク文書に依存せず検証して最小修正する。コメント・CI URLを起点に妥当性、根本原因、修正、検証、指定時のcommit・push・PR本文とIssue本文の更新・返信まで扱う。task-starterのタスク要件を基準にする場合はtask-artifact-fixer、PR全体の未解決指摘・CIをまとめて扱う場合はlocal-autofix-prを使う。
+description: 指定したGitHub PRの単一レビューコメントまたはCI失敗を、タスク文書に依存せず検証して最小修正する。コメント・CI URLを起点に妥当性、根本原因、修正、検証、指定時のcommit・push・PR本文とIssue本文の更新・返信まで扱う。`--watch [<間隔>][,<最大監視回数>]`（例: `--watch 1m,3`）の指定時は、PRのCI失敗と新規レビューコメントを定期監視し、検出した変化を1件ずつ自動修正する。task-starterのタスク要件を基準にする場合はtask-artifact-fixer、PR全体の未解決指摘・CIをまとめて扱う場合はlocal-autofix-prを使う。
 ---
 
 # PR Fixer
@@ -11,12 +11,14 @@ description: 指定したGitHub PRの単一レビューコメントまたはCI�
 
 ```text
 $pr-fixer <PRレビューコメントURL or PRのCI失敗URL> [--commit | --commit-push | --commit-push-reply] [--auto] [--request-review] [--issue <Issue URL | ファイルパス>] [--guidelines <パス[,パス...]>]
+$pr-fixer <PR URL> --watch [<間隔>][,<最大監視回数>] (--commit-push | --commit-push-reply) [--request-review] [--issue <Issue URL | ファイルパス>] [--guidelines <パス[,パス...]>]
 ```
 
 位置引数は1つだけ必須とする。
 
 - `<PRレビューコメントURL>`: PR上の `discussion_r...`、`issuecomment-...`、`pullrequestreview-...` のいずれかを含むURL
 - `<PRのCI失敗URL>`: GitHub Actionsのrun/job URL、または失敗checkを一意に特定できるPR checks URL
+- `<PR URL>`: `--watch` 指定時だけ使う `https://github.com/{owner}/{repo}/pull/{PR}` 形式のURL
 
 PRトップURLだけでコメントまたは失敗checkを一意に特定できない場合は、候補を提示して選択を求める。URLと現在のリポジトリが異なる場合は、対象を推測しない。
 
@@ -35,8 +37,14 @@ PRトップURLだけでコメントまたは失敗checkを一意に特定でき�
 
 - `--request-review`: `--commit-push-reply` との併用時だけ有効。返信投稿成功後、元コメントのユーザーがbotではなく、当該PRの既存reviewのauthor集合に含まれる場合だけreview requestする。
 - `--issue <Issue URL | ファイルパス>`: 対応するIssueを判断材料として読み込む。コード変更がある場合は、fix後もIssue本文がWhat/Whyの正本（single source of truth）になっているかを確認し、`--commit-push` または `--commit-push-reply` 指定時は本文を同期する。それ以外の場合は更新案の提示に留める。修正対象は変えない。
+- `--watch [<間隔>][,<最大監視回数>]`: PR URLを対象に、間隔ごとにCI失敗と新規レビューコメントを確認する。監視開始後に発生した変化を1件ずつ通常の手順で自動修正する。PRがmerge・close・approveされるか、最大監視回数に達するか、停止条件に該当するまで続ける。
+  - 間隔は `30s`（秒）や `1m`（分）の形式で、10秒以上とする。省略時は `2m`。
+  - 最大監視回数は正の整数で、省略時は `5`。例: `1m,3` は1分間隔で最大3回、`30s` は30秒間隔で最大5回、`,10` は2分間隔で最大10回、値なしの `--watch` は2分間隔で最大5回監視する。
+  - `--watch` 直後のトークンは、`-` で始まらずURLでもない場合だけ値とみなす。
+  - `--auto` を暗黙に有効化し、`--commit-push` または `--commit-push-reply` を必須とする。
+  - 指定時は `references/watch-mode.md` を読み、その手順で監視する。
 
-`--commit-push-reply` と他のcommit系オプションが併記された場合は `--commit-push-reply` として扱う。`--commit-push-reply` をCI失敗URLと併用した場合、および `--request-review` を `--commit-push-reply` なしで指定した場合は、外部操作を行わず入力エラーとして扱う。commit系オプション未指定の場合は、Phase 8で対象ファイルのステージングとコミットログファイルの出力まで行う。
+`--commit-push-reply` と他のcommit系オプションが併記された場合は `--commit-push-reply` として扱う。`--commit-push-reply` をCI失敗URLと併用した場合、および `--request-review` を `--commit-push-reply` なしで指定した場合は、外部操作を行わず入力エラーとして扱う。`--watch` では、PR URL以外の位置引数、間隔・最大監視回数の形式不正、10秒未満の間隔、`--commit-push` と `--commit-push-reply` の未指定を入力エラーとする。`--commit-push-reply` は、監視中に検出したレビューコメントにだけ返信として適用する。commit系オプション未指定の場合は、Phase 8で対象ファイルのステージングとコミットログファイルの出力まで行う。
 
 `--auto` の有無にかかわらず、対象や重要な仕様が確定できない場合、権限が不足する場合、既存のユーザー変更と重なる場合、依頼範囲の拡張や未承認の破壊的操作が必要な場合は、その判断に必要な情報を示して確認する。
 
@@ -63,12 +71,14 @@ PRトップURLだけでコメントまたは失敗checkを一意に特定でき�
 - 妥当と判定した問題への最小修正、回帰テスト、Lint・型チェック
 - オプションに応じたcommit・pushとpush後のPR本文更新、指定コメントへの返信、条件付きreview request
 - `--issue` 指定時の、fix内容に合わせたIssue本文の同期と、必要な場合だけのdecision historyコメント投稿
+- `--watch` 指定時の、監視開始後に発生したCI失敗・レビューコメントの定期検出と、1件ずつの上記処理
 
 ### 含まないもの
 
 - `--issue` で指定されたIssueと理解に必要な参照資料を除く、タスク文書・進捗正本・受け入れ条件の読込と、これらの文書の更新
 - 「Issue本文の同期」の範囲を超えるIssueの操作（今回のfixと無関係な記述の整理、状態変更・close、label等のメタデータ変更）
-- PR全体の新規レビューや、指定URL以外のレビュー指摘・CI失敗の便乗修正
+- PR全体の新規レビューや、指定URL（`--watch` では検出したイベントのURL）以外のレビュー指摘・CI失敗の便乗修正
+- `--watch` での、監視開始前から存在するCI失敗・コメントの処理
 - conversationのresolve、workflowの再実行、approve、merge、close、rebase、force push
 - 指定問題と無関係なリファクタリングやフォールバック追加
 
@@ -84,7 +94,7 @@ PRトップURLだけでコメントまたは失敗checkを一意に特定でき�
 
 ### Phase 1: 入力と作業状態を確定する
 
-1. URLと各オプションを解析する。未定義のオプションは入力エラーとし、外部取得・委譲・編集・投稿の前に訂正を求める。不足・不明・競合があれば推測せず確認する。`--commit-push-reply` ではレビューコメントURLであること、`--request-review` が指定される場合は `--commit-push-reply` も指定されることを確認する。
+1. URLと各オプションを解析する。未定義のオプションは入力エラーとし、外部取得・委譲・編集・投稿の前に訂正を求める。不足・不明・競合があれば推測せず確認する。`--commit-push-reply` ではレビューコメントURLであること、`--request-review` が指定される場合は `--commit-push-reply` も指定されることを確認する。`--watch` 指定時は `references/watch-mode.md` の「入力の条件」も確認し、以降はその手順に従う。
 2. `git rev-parse --show-toplevel`、`git status --short --branch`、`gh auth status` を確認する。
 3. URLから `owner/repo`、PR番号、対象ID（comment / review / run / job / check）を抽出する。
 4. `gh pr view` でPRのstate、title、body、head/baseブランチ、head SHA、head repositoryを取得し、ローカルのbranch・HEAD・remoteと照合する。`--request-review` 指定時は既存reviewのauthor集合も取得し、元コメント投稿者がこの集合に含まれるかだけを判定する。
@@ -297,6 +307,9 @@ commit・push・PR本文更新・Issue本文の同期・返信・review request�
 | review request失敗 | 返信済みの状態を保持し、エラーと手動で依頼する対象ユーザーを報告する |
 | diffが想定より大きい | 原因仮説と依頼範囲を見直す。範囲の拡張が必要な場合と、`--auto` 未指定で500行を超える場合は、続行前に承認を得る |
 | ローカル検証失敗 | commit・pushせず、原因調査へ戻る |
+| `--watch` の入力不正（PR URL以外、間隔・最大監視回数の形式不正、10秒未満の間隔、push系オプションなし） | 監視を始めず、正しい指定形式を案内する |
+| `--watch` 中のイベントが要判断 | 修正せず記録し、監視を続ける。判断材料は最終報告にまとめる |
+| `--watch` 中の停止条件（HEAD不一致、未完了の変更、外部操作の失敗など） | 監視を停止し、`references/watch-mode.md` の最終報告形式で報告する |
 
 ## 禁止事項
 

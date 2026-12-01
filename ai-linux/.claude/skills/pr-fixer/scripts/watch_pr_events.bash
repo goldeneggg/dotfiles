@@ -1,0 +1,301 @@
+#!/bin/bash
+# watch_pr_events.bash — PRの新規CI失敗・レビューコメントをポーリングで検出する
+#
+# 使い方:
+#   watch_pr_events.bash init --repo OWNER/REPO --pr NUMBER --state-dir DIR [--watch SPEC]
+#   watch_pr_events.bash wait --state-dir DIR
+#
+# SPEC: [<間隔>][,<最大監視回数>]。例: 1m,3 / 30s / ,10 / 空文字
+#   間隔は <正の整数>s または <正の整数>m（10秒以上）。省略時は 2m。
+#   最大監視回数は正の整数。省略時は 5。
+#
+# init: 現時点のコメント・失敗check・approveを既知として記録し、監視の基準点にする。
+# wait: 間隔ごとにPRを確認し、新規イベントの検出または停止条件で終了する。
+#
+# 出力（JSON Lines）: 新規イベントを1行ずつ出力し、最終行に必ず
+#   {"kind":"status", ..., "stop_reason": null | "pr_not_open" | "approved" | "max_polls_reached"}
+# を出力する。stop_reasonがnullでなければ、同時に出力したイベントを処理した後に監視を終える。
+#
+# 終了コード: 0 = 正常（status行を出力）, 1 = GitHub APIからの取得失敗, 2 = 入力エラー
+#
+# gh認証ユーザー自身のコメント・reviewは、スキルが投稿した返信を再検出して
+# 処理が自己ループしないよう、常に除外する。
+
+set -euo pipefail
+
+readonly EXIT_FETCH_ERROR=1
+readonly EXIT_USAGE_ERROR=2
+readonly DEFAULT_INTERVAL="2m"
+readonly DEFAULT_MAX_POLLS=5
+# 1回の監視でAPIを約6回呼ぶ。10秒未満にすると認証済みREST APIの
+# 上限（5,000回/時）に近づくため、下限を設ける。
+readonly MIN_INTERVAL_SECONDS=10
+
+usage() {
+  sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit "${EXIT_USAGE_ERROR}"
+}
+
+fail_usage() {
+  echo "エラー: $1" >&2
+  exit "${EXIT_USAGE_ERROR}"
+}
+
+# SPECを解析し、INTERVAL_SECONDSとMAX_POLLSへ設定する。
+parse_watch_spec() {
+  local spec="$1"
+  local interval="${spec}"
+  local max_polls=""
+  if [[ "${spec}" == *,* ]]; then
+    interval="${spec%%,*}"
+    max_polls="${spec#*,}"
+  fi
+  [ -n "${interval}" ] || interval="${DEFAULT_INTERVAL}"
+  [ -n "${max_polls}" ] || max_polls="${DEFAULT_MAX_POLLS}"
+
+  if [[ ! "${interval}" =~ ^([1-9][0-9]*)([sm])$ ]]; then
+    fail_usage "--watch '${spec}' の間隔 '${interval}' は不正です。30s や 5m のように <正の整数>s または <正の整数>m で指定してください"
+  fi
+  INTERVAL_SECONDS="${BASH_REMATCH[1]}"
+  if [ "${BASH_REMATCH[2]}" = "m" ]; then
+    INTERVAL_SECONDS=$((INTERVAL_SECONDS * 60))
+  fi
+  if [ "${INTERVAL_SECONDS}" -lt "${MIN_INTERVAL_SECONDS}" ]; then
+    fail_usage "--watch '${spec}' の間隔 '${interval}' は短すぎます。GitHub APIの呼出し上限を避けるため ${MIN_INTERVAL_SECONDS}s 以上を指定してください"
+  fi
+  if [[ ! "${max_polls}" =~ ^[1-9][0-9]*$ ]]; then
+    fail_usage "--watch '${spec}' の最大監視回数 '${max_polls}' は不正です。1m,3 のように正の整数で指定してください"
+  fi
+  MAX_POLLS="${max_polls}"
+}
+
+# ghは成功時にもポーリング向けのhintを標準エラーへ出す。長時間の監視で出力が
+# 膨らまないよう、標準エラーは失敗時だけ表示する。
+run_gh() {
+  local status=0
+  gh "$@" 2>"${GH_STDERR_FILE}" || status=$?
+  if [ "${status}" -ne 0 ]; then
+    cat "${GH_STDERR_FILE}" >&2
+  fi
+  return "${status}"
+}
+
+# 出力: "<state>\t<head SHA>"
+fetch_pr_state() {
+  run_gh pr view "${PR_NUMBER}" --repo "${REPO}" --json state,headRefOid \
+    --jq '[.state, .headRefOid] | @tsv'
+}
+
+# 各イベントを "<key>\t<JSON>" の1行で出力する。keyは既知判定に使う一意な識別子。
+# approveだけは処理対象ではなく停止条件のため、"approval:<id>\t<login>" で出力する。
+collect_events() {
+  local head_sha="$1"
+  local bot_expr='(.user.type == "Bot" or (.user.login | endswith("[bot]")))'
+  local not_self="select(.user.login != \"${SELF_LOGIN}\")"
+
+  run_gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/comments?per_page=100" --jq "
+    .[] | ${not_self}
+    | {kind: \"review_comment\", key: \"review_comment:\(.id)\", url: .html_url,
+       author: .user.login, author_is_bot: ${bot_expr}, created_at: .created_at,
+       path: .path, in_reply_to_id: .in_reply_to_id}
+    | \"\(.key)\t\(tojson)\"" || return 1
+
+  run_gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments?per_page=100" --jq "
+    .[] | ${not_self}
+    | {kind: \"issue_comment\", key: \"issue_comment:\(.id)\", url: .html_url,
+       author: .user.login, author_is_bot: ${bot_expr}, created_at: .created_at}
+    | \"\(.key)\t\(tojson)\"" || return 1
+
+  # 本文のないreviewはinline commentだけを持つため、review_commentとして別途検出される。
+  run_gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/reviews?per_page=100" --jq "
+    .[] | ${not_self}
+    | (select(.state == \"APPROVED\") | \"approval:\(.id)\t\(.user.login)\"),
+      (select((.body // \"\") != \"\")
+       | {kind: \"review\", key: \"review:\(.id)\", url: .html_url, author: .user.login,
+          author_is_bot: ${bot_expr}, created_at: .submitted_at, review_state: .state}
+       | \"\(.key)\t\(tojson)\")" || return 1
+
+  run_gh api --paginate "repos/${REPO}/commits/${head_sha}/check-runs?per_page=100" --jq "
+    .check_runs[]
+    | select(.status == \"completed\")
+    | select(.conclusion == \"failure\" or .conclusion == \"timed_out\" or .conclusion == \"startup_failure\")
+    | {kind: \"check_run\", key: \"check_run:\(.id)\", url: .html_url, name: .name,
+       conclusion: .conclusion, head_sha: .head_sha, created_at: .completed_at}
+    | \"\(.key)\t\(tojson)\"" || return 1
+
+  # GitHub Actions以外のCIが使うcommit status。contextごとの最新状態だけが返る。
+  run_gh api "repos/${REPO}/commits/${head_sha}/status" --jq "
+    .sha as \$sha | .statuses[]
+    | select(.state == \"failure\" or .state == \"error\")
+    | {kind: \"status\", key: \"status:\(.id)\", url: .target_url, name: .context,
+       conclusion: .state, head_sha: \$sha, created_at: .updated_at}
+    | \"\(.key)\t\(tojson)\"" || return 1
+}
+
+# PRの状態を取得し、PR_STATEとHEAD_SHAへ設定する。OPENならイベントもEVENTSへ設定する。
+# exitで終了コードを呼出し元へ伝えるため、コマンド置換（サブシェル）で呼ばない。
+load_pr_snapshot() {
+  local pr_state_line
+  pr_state_line="$(fetch_pr_state)" || {
+    echo "エラー: PR ${REPO}#${PR_NUMBER} の状態を取得できませんでした" >&2
+    exit "${EXIT_FETCH_ERROR}"
+  }
+  PR_STATE="${pr_state_line%%$'\t'*}"
+  HEAD_SHA="${pr_state_line#*$'\t'}"
+  EVENTS=""
+  [ "${PR_STATE}" = "OPEN" ] || return 0
+  EVENTS="$(collect_events "${HEAD_SHA}")" || {
+    echo "エラー: PR ${REPO}#${PR_NUMBER} (head ${HEAD_SHA}) のコメントまたはcheckを取得できませんでした" >&2
+    exit "${EXIT_FETCH_ERROR}"
+  }
+}
+
+# 引数: stop_reason（"null" またはJSON文字列）, approved_byのJSON配列, 追加のJSONフィールド
+print_status() {
+  local stop_reason="$1"
+  local approved_by="$2"
+  local extra_fields="${3:-}"
+  printf '{"kind":"status","pr_state":"%s","head_sha":"%s","polls_done":%s,"max_polls":%s,"interval_seconds":%s,"stop_reason":%s,"approved_by":%s%s}\n' \
+    "${PR_STATE}" "${HEAD_SHA}" "${POLLS_DONE}" "${MAX_POLLS}" "${INTERVAL_SECONDS}" \
+    "${stop_reason}" "${approved_by}" "${extra_fields}"
+}
+
+run_init() {
+  mkdir -p "${STATE_DIR}"
+  POLLS_DONE=0
+
+  load_pr_snapshot
+  if [ "${PR_STATE}" != "OPEN" ]; then
+    print_status '"pr_not_open"' '[]'
+    return 0
+  fi
+
+  printf 'repo=%s\npr=%s\ninterval_seconds=%s\nmax_polls=%s\n' \
+    "${REPO}" "${PR_NUMBER}" "${INTERVAL_SECONDS}" "${MAX_POLLS}" >"${STATE_DIR}/config"
+  echo "${POLLS_DONE}" >"${STATE_DIR}/polls_done"
+  if [ -n "${EVENTS}" ]; then
+    printf '%s\n' "${EVENTS}" | cut -f1 >"${STATE_DIR}/seen"
+  else
+    : >"${STATE_DIR}/seen"
+  fi
+
+  local known_events
+  known_events="$(grep -cv '^approval:' "${STATE_DIR}/seen" || true)"
+  print_status 'null' '[]' ",\"known_events\":${known_events},\"self_login\":\"${SELF_LOGIN}\""
+}
+
+load_config() {
+  [ -f "${STATE_DIR}/config" ] || fail_usage "--state-dir '${STATE_DIR}' に設定がありません。先に init を実行してください"
+  local key value
+  while IFS='=' read -r key value; do
+    case "${key}" in
+      repo) REPO="${value}" ;;
+      pr) PR_NUMBER="${value}" ;;
+      interval_seconds) INTERVAL_SECONDS="${value}" ;;
+      max_polls) MAX_POLLS="${value}" ;;
+    esac
+  done <"${STATE_DIR}/config"
+  POLLS_DONE="$(cat "${STATE_DIR}/polls_done")"
+}
+
+run_wait() {
+  load_config
+  if [ "${POLLS_DONE}" -ge "${MAX_POLLS}" ]; then
+    PR_STATE="UNKNOWN"
+    HEAD_SHA=""
+    print_status '"max_polls_reached"' '[]'
+    return 0
+  fi
+
+  local key value new_keys approved_by stop_reason
+  while true; do
+    sleep "${INTERVAL_SECONDS}"
+    load_pr_snapshot
+    POLLS_DONE=$((POLLS_DONE + 1))
+    echo "${POLLS_DONE}" >"${STATE_DIR}/polls_done"
+
+    if [ "${PR_STATE}" != "OPEN" ]; then
+      print_status '"pr_not_open"' '[]'
+      return 0
+    fi
+
+    new_keys=""
+    approved_by=""
+    while IFS=$'\t' read -r key value; do
+      [ -z "${key}" ] && continue
+      grep -Fxq -- "${key}" "${STATE_DIR}/seen" && continue
+      new_keys="${new_keys}${key}"$'\n'
+      if [[ "${key}" == approval:* ]]; then
+        approved_by="${approved_by:+${approved_by},}\"${value}\""
+      else
+        printf '%s\n' "${value}"
+      fi
+    done <<<"${EVENTS}"
+    # 出力後に記録する。途中で中断されても未出力のイベントは失われない。
+    printf '%s' "${new_keys}" >>"${STATE_DIR}/seen"
+
+    stop_reason="null"
+    if [ -n "${approved_by}" ]; then
+      stop_reason='"approved"'
+    elif [ "${POLLS_DONE}" -ge "${MAX_POLLS}" ]; then
+      stop_reason='"max_polls_reached"'
+    fi
+    if [ -n "${new_keys}" ] || [ "${stop_reason}" != "null" ]; then
+      print_status "${stop_reason}" "[${approved_by}]"
+      return 0
+    fi
+  done
+}
+
+main() {
+  [ $# -ge 1 ] || usage
+  local command="$1"
+  shift
+
+  REPO=""
+  PR_NUMBER=""
+  STATE_DIR=""
+  local watch_spec=""
+  local has_watch_spec=false
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --repo) REPO="${2:-}"; shift 2 || usage ;;
+      --pr) PR_NUMBER="${2:-}"; shift 2 || usage ;;
+      --state-dir) STATE_DIR="${2:-}"; shift 2 || usage ;;
+      --watch) watch_spec="${2-}"; has_watch_spec=true; shift 2 || usage ;;
+      *) fail_usage "未定義の引数です: $1" ;;
+    esac
+  done
+  [ -n "${STATE_DIR}" ] || fail_usage "--state-dir を指定してください"
+
+  case "${command}" in
+    init)
+      [[ "${REPO}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail_usage "--repo は OWNER/REPO 形式で指定してください"
+      [[ "${PR_NUMBER}" =~ ^[1-9][0-9]*$ ]] || fail_usage "--pr はPR番号（正の整数）で指定してください"
+      # 外部APIを呼ぶ前に入力エラーを確定させる。
+      parse_watch_spec "${watch_spec}"
+      ;;
+    wait)
+      if [ -n "${REPO}${PR_NUMBER}" ] || [ "${has_watch_spec}" = true ]; then
+        fail_usage "wait では --state-dir だけを指定してください。PRと監視設定は init で記録した値を使います"
+      fi
+      ;;
+    *) fail_usage "未定義のコマンドです: ${command}（init または wait）" ;;
+  esac
+
+  GH_STDERR_FILE="$(mktemp)"
+  trap 'rm -f "${GH_STDERR_FILE}"' EXIT
+
+  SELF_LOGIN="$(run_gh api user --jq .login)" || {
+    echo "エラー: gh認証ユーザーを取得できませんでした。gh auth status を確認してください" >&2
+    exit "${EXIT_FETCH_ERROR}"
+  }
+
+  if [ "${command}" = "init" ]; then
+    run_init
+  else
+    run_wait
+  fi
+}
+
+main "$@"
