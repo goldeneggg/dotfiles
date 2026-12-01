@@ -1,6 +1,6 @@
 ---
 name: skill-reviewer
-description: 既存Skillの構造、指示、参照資源、発火条件、責務の重複を静的レビューし、根拠付きの改善案を報告する。現行coding agentへの自律性・承認境界の適合監査はgpt6-astra-auditorを優先する。
+description: 既存Skillの構造、指示、参照資源、発火条件、責務の重複を静的レビューし、根拠付きの改善案を報告する。
 ---
 
 # Skill Reviewer

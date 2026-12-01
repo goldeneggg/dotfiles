@@ -1,6 +1,6 @@
 ---
 name: pr-creator
-description: 現在のブランチからGitHub PRを作成する。pr-descriptionで本文とタイトル案を準備し、必要なpushと指定メタデータ設定を行う。本文だけはpr-description、レビューはpr-reviewer、既存PR修正はlocal-autofix-prを使う。
+description: 現在のブランチからGitHub PRを作成する。pr-descriptionで本文とタイトル案を準備し、必要なpushと指定メタデータ設定を行う。本文だけはpr-description、レビューはpr-reviewerを使う。
 ---
 
 # PR Creator

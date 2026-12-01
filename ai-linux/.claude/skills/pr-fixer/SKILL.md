@@ -1,6 +1,6 @@
 ---
 name: pr-fixer
-description: 指定したGitHub PRの単一レビューコメントまたはCI失敗を、タスク文書に依存せず検証して最小修正する。コメント・CI URLを起点に妥当性、根本原因、修正、検証、指定時のcommit・push・PR本文とIssue本文の更新・返信まで扱う。`--watch [<間隔>][,<最大監視回数>]`（例: `--watch 1m,3`）の指定時は、PRのCI失敗と新規レビューコメントを定期監視し、検出した変化を1件ずつ自動修正する。task-starterのタスク要件を基準にする場合はtask-artifact-fixer、PR全体の未解決指摘・CIをまとめて扱う場合はlocal-autofix-prを使う。
+description: 指定したGitHub PRの単一レビューコメントまたはCI失敗を、タスク文書に依存せず検証して最小修正する。コメント・CI URLを起点に妥当性、根本原因、修正、検証、指定時のcommit・push・PR本文とIssue本文の更新・返信まで扱う。`--watch [<間隔>][,<最大監視回数>]`（例：`--watch 1m,3`）の指定時は、PRのCI失敗と新規レビューコメントを定期監視し、検出した変化を1件ずつ自動修正する。
 ---
 
 # PR Fixer

@@ -1,6 +1,6 @@
 ---
 name: issue-creator
-description: 依頼や会話の内容から、目的・やること・完了条件・リスクが明確でシンプルなGitHub IssueまたはLinear Issueを作成する。label・type・milestone・project・sub-issue・依存関係などGitHub/Linearの標準機能を使い、独自の計画文書は作らない。「Issueにして」「チケットを切って」「Linearに起票して」「この作業をIssue化して」など、作業を1件または少数のIssueとして登録したい時に使用する。作成済みIssueのレビューはissue-reviewer、Issueの実装はissue-performer、複数文書の詳細な計画書が必要な場合はtask-starterを使う。
+description: 依頼や会話の内容から、目的・やること・完了条件・リスクが明確でシンプルなGitHub IssueまたはLinear Issueを作成する。label・type・milestone・project・sub-issue・依存関係などGitHub/Linearの標準機能を使い、独自の計画文書は作らない。「Issueにして」「チケットを切って」「Linearに起票して」「この作業をIssue化して」など、作業を1件または少数のIssueとして登録したい時に使用する。作成済みIssueのレビューはissue-reviewer、Issueの実装はissue-performerを使う。
 ---
 
 # Issue Creator

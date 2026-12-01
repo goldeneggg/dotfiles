@@ -1,6 +1,6 @@
 ---
 name: pr-reviewer
-description: GitHub PRまたはローカルブランチを静的レビューし、コード品質・規約・セキュリティ・退行リスクを評価する。タスク要件との適合はtask-artifact-reviewerを優先する。blindレビュー、ファイル出力、明示指定のPR投稿を扱う。
+description: GitHub PRまたはローカルブランチを静的レビューし、コード品質・規約・セキュリティ・退行リスクを評価する。blindレビュー、ファイル出力、明示指定のPR投稿を扱う。
 ---
 
 # PR Reviewer

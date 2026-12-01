@@ -1,11 +1,11 @@
 ---
 name: issue-performer
-description: GitHub Issue番号・Issue URLまたはLinear URLを起点に、要件理解、計画提示、実装、検証、指定時のcommit・push・PR作成と1回限りのPRレビュー・初回CIフォロー・Ready化まで行う。Issue単体の実装依頼に使用し、task文書を起点とする実装はtask-performerを使う。
+description: GitHub Issue番号・Issue URLまたはLinear URLを起点に、要件理解、計画提示、実装、検証、指定時のcommit・push・PR作成と1回限りのPRレビュー・初回CIフォロー・Ready化まで行う。Issue単体の実装依頼に使用する。
 ---
 
 # Issue Performer
 
-Issueを実装要件の起点として、日本語で計画・実装・検証・結果報告まで進める。task-starterとの関連付けやtask管理文書の探索・作成・進捗更新は行わない。Issueが参照する仕様は、実装判断に必要な範囲で読む。
+Issueを実装要件の起点として、日本語で計画・実装・検証・結果報告まで進める。task管理文書の探索・作成・進捗更新は行わない。Issueが参照する仕様は、実装判断に必要な範囲で読む。
 
 ## 引数
 
