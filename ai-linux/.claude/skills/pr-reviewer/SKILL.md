@@ -79,7 +79,7 @@ diff、既存コード、公開規約、明示rule、必要な公式仕様だけ
 ## 評価と報告
 
 `references/review-criteria.md` の5観点と重要度を適用する。
-指摘は `references/finding-writing.md`、公開可読性は `references/public-reporting.md` に従う。
+指摘とアラートの使い方は `references/finding-writing.md`、公開可読性は `references/public-reporting.md` に従う。
 同じ参照文書は一度読み、出力前にはチェック項目を適用する。内容が変わっていなければ再読込を必須にしない。
 
 各指摘に根拠・条件・影響・改善案を示す。
