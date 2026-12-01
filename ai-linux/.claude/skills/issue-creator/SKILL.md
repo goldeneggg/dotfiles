@@ -1,6 +1,6 @@
 ---
 name: issue-creator
-description: 依頼や会話の内容から、目的・やること・完了条件・リスクが明確でシンプルなGitHub IssueまたはLinear Issueを作成する。label・type・milestone・project・sub-issue・依存関係などGitHub/Linearの標準機能を使い、独自の計画文書は作らない。「Issueにして」「チケットを切って」「Linearに起票して」「この作業をIssue化して」など、作業を1件または少数のIssueとして登録したい時に使用する。Issueの実装はissue-performer、複数文書の詳細な計画書が必要な場合はtask-starterを使う。
+description: 依頼や会話の内容から、目的・やること・完了条件・リスクが明確でシンプルなGitHub IssueまたはLinear Issueを作成する。label・type・milestone・project・sub-issue・依存関係などGitHub/Linearの標準機能を使い、独自の計画文書は作らない。「Issueにして」「チケットを切って」「Linearに起票して」「この作業をIssue化して」など、作業を1件または少数のIssueとして登録したい時に使用する。作成済みIssueのレビューはissue-reviewer、Issueの実装はissue-performer、複数文書の詳細な計画書が必要な場合はtask-starterを使う。
 ---
 
 # Issue Creator
@@ -168,5 +168,6 @@ sub-issueを複数作る場合は親を先に作成し、その番号やIDを子
 - メタデータの結果。設定済み・提案・未完了を区別し、設定項目が複数ある場合は手順4と同じ列の表を使う
 - 本文へ入れなかった追加候補、未確定事項
 - 実装に進む場合は issue-performer スキルを `<Issue URL>` 引数付きで呼び出せば着手できること
+- 内容や親子・依存関係を独立して確認する場合は issue-reviewer スキルを `<Issue URL>`（親子関係があれば親IssueのURL）引数付きで呼び出せばレビューできること
 
 Issue作成以外の操作（既存Issueの編集・close、コメント、label・milestoneの新規作成、実装）は、ユーザーが明示した場合だけ行う。手順4で今回作成したIssueの未完了の設定を補う編集は、作成依頼の範囲として扱う。

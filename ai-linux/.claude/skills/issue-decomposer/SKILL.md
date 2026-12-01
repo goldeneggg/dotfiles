@@ -1,6 +1,6 @@
 ---
 name: issue-decomposer
-description: 大きなタスクを、全体概要を持つ親Issueと、着手順序・依存関係が明確で単独PRやリリースに適した複数のsub-issueへ分解し、GitHubまたはLinearへ一括起票する。「親Issueとsub-issueに分けて」「作業を複数Issueへ分割して」「実装計画をIssueツリーにして」など、親子Issueと依存関係をまとめて作りたい時に使用する。単一または少数のIssueを直接作るだけならissue-creatorを使う。
+description: 大きなタスクを、全体概要を持つ親Issueと、着手順序・依存関係が明確で単独PRやリリースに適した複数のsub-issueへ分解し、GitHubまたはLinearへ一括起票する。「親Issueとsub-issueに分けて」「作業を複数Issueへ分割して」「実装計画をIssueツリーにして」など、親子Issueと依存関係をまとめて作りたい時に使用する。単一または少数のIssueを直接作るだけならissue-creator、作成済みIssueツリーのレビューはissue-reviewerを使う。
 ---
 
 # Issue Decomposer
@@ -59,3 +59,5 @@ sub-issueは2件以上とし、次の基準をすべて満たす最小の成果�
 Issue作成が明示されていれば、解消が必要な曖昧さや重複がない限り提示後に続行する。親Issueを最初に作成し、sub-issueをトポロジカル順に作成して、作成済みのIssue参照で親子関係と依存関係を設定する。`--dry-run` では外部作成を行わず、全Issueの本文ファイルとメタデータ案を報告して終了する。
 
 作成後はissue-creatorの規則に従って全Issueを取得し直し、タイトル、本文、共通メタデータ、親子関係、依存関係を確認する。途中で失敗した場合は作成済みIssueを保持し、重複作成を避けて未作成分または未完了の設定だけを再開する。
+
+結果報告では、親IssueのURLを引数に issue-reviewer を呼び出せば、分解の過不足と依存関係をツリー全体でレビューできることを案内する。
