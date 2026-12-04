@@ -16,6 +16,7 @@ Phase 1の入力解析で次を確認する。満たさない場合は、監視�
 - `--commit-push` または `--commit-push-reply` を必須とする。pushしないと修正後のCIが再実行されず、監視するPRの状態も進まない。さらにローカルHEADとPR headがずれ、後続イベントの前提（Phase 1の6）が崩れる。
 - `--auto` を暗黙に有効化する。監視中に承認を待つと、後続イベントの処理も止まるためである。
 - `--issue`、`--guidelines`、`--request-review` は各イベントの処理に同じ意味で適用する。`--guidelines` のファイルは監視開始時に一度だけ読む。
+- `--worktree` は監視開始時のPhase 1で一度だけ適用する。以降の待機とイベント処理は選んだworktreeで行う。
 
 ## 検出するイベント
 
@@ -127,6 +128,7 @@ bash <skill-dir>/scripts/watch_pr_events.bash wait --state-dir {state_dir}
 - 停止理由: {PRのmerge・close / {ユーザー}によるapprove / 最大監視回数（{N}回）に到達 / ユーザー指示 / エラーと内容}
 - 監視回数: {polls_done}/{max_polls}（間隔 {間隔}）
 - 最終head SHA: {SHA}
+- 作業worktree（`--worktree` 指定時）: {パス・ブランチ、既存 / 新規}
 
 | 検出順 | 種別 | URL | 判定 | 結果 |
 |---|---|---|---|---|

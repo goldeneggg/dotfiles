@@ -1,6 +1,6 @@
 ---
 name: issue-performer
-description: GitHub Issue番号・Issue URLまたはLinear URLを起点に、要件理解、計画提示、実装、検証、指定時のcommit・push・PR作成と1回限りのPRレビュー・初回CIフォロー・Ready化まで行う。Issue単体の実装依頼に使用する。
+description: GitHub Issue番号・Issue URLまたはLinear URLを起点に、要件理解、計画提示、実装、検証、指定時のcommit・push・PR作成と1回限りのPRレビュー・初回CIフォロー・Ready化まで行う。`--worktree` 指定時は、現在のworktreeが別件の作業中でも、Issueに対応する既存worktreeを探すか新規作成して切り替えてから作業する。Issue単体の実装依頼に使用する。
 ---
 
 # Issue Performer
@@ -10,7 +10,7 @@ Issueを実装要件の起点として、日本語で計画・実装・検証・
 ## 引数
 
 ```text
-[Issue参照先] [--commit | --commit-push | --commit-push-pr | --commit-push-pr-follow-once] [--auto] [--wip] [--guidelines <パス[,パス...]>]
+[Issue参照先] [--commit | --commit-push | --commit-push-pr | --commit-push-pr-follow-once] [--auto] [--wip] [--worktree] [--guidelines <パス[,パス...]>]
 ```
 
 Issue参照先は1件指定する。受け付ける形式はGitHub Issue番号（`#123`）、GitHub Issue URL、Linear Issue URL。
@@ -31,13 +31,32 @@ Issue参照先は1件指定する。受け付ける形式はGitHub Issue番号�
 指定時は作業の冒頭ですべての指定ファイルを読み、Issueの調査・計画・実装・検証と指定された後処理に適用する。操作の許可はユーザーの依頼と既存オプションに従う。
 空のパス、読込失敗、解消できない指示の競合があれば、該当箇所と理由を示し、影響する作業を進める前にユーザーに確認する。
 
+`--worktree` は、現在のworktreeとブランチが別件の作業中でも、それに触れずIssue専用のworktreeで作業するための指定である。Issueと対象リポジトリを確定した直後に「worktreeの選択」を行い、以降の調査・実装・検証・後処理をそのworktreeで行う。このオプションは、worktreeとブランチのローカル作成、および作業場所の切替を許可する。`--guidelines` の相対パスは切替前に解決する。
+
 ## 1. Issueとリポジトリの理解
 
 - GitHubのIssue・PR操作には、対象ホストで認証済みのGitHub CLI（`gh`）を使う。GitHub Issueは `gh issue view` で取得する。`#123` は現在のリポジトリを確認して番号 `123` を渡し、URL指定ではそのURLを渡す。番号だけからPRと判断しない。
 - Linearは利用可能なLinearコネクタ/APIでURLのIssueを取得する。利用手段や認証がなく本文を取得できない場合は、その理由を示し、本文と必要なコメントの共有を求める。URLやタイトルだけから要件を推測して実装しない。
 - タイトル、本文、状態、要件に関わるコメント、必要な添付・参照仕様を読み、目的・期待動作・受け入れ条件を整理する。省略やページ分割があれば必要部分を追加取得する。本文とコメントの矛盾が実装判断に影響する場合は確認する。
 - 対象リポジトリの規約を読む。GitHub URLのリポジトリと作業場所が異なる場合や、Linearから対象コードを特定できない場合は、対象を確定してから編集する。
-- 開始時のブランチ、remote、作業ツリーとステージ済み差分を確認し、既存の変更を識別する。既定ブランチ上での作業や既存ブランチに無関係な変更がある場合は、Issue用ブランチまたは独立したworktreeを選び、計画に含める。既存変更を破棄・上書きしない。
+- 開始時のブランチ、remote、作業ツリーとステージ済み差分を確認し、既存の変更を識別する。既定ブランチ上での作業や既存ブランチに無関係な変更がある場合は、Issue用ブランチまたは独立したworktreeを選び、計画に含める。既存変更を破棄・上書きしない。`--worktree` 指定時は開始時のworktreeを変更せず、次の「worktreeの選択」で作業場所を決める。
+
+### worktreeの選択（`--worktree` 指定時）
+
+1. `git worktree list --porcelain` で既存worktreeとチェックアウト中のブランチを取得し、Issueに関連するブランチを次の順で探す。GitHubのリンクやLinearのブランチ名を優先するのは、名前の偶然の一致より確実なためである。
+   - GitHub Issue: `gh issue develop --list {Issue}` のリンク済みブランチと、Issueの `closedByPullRequestsReferences` にあるOpen PRのうち対象リポジトリをheadとするPRのheadブランチ
+   - Linear Issue: Issueの `branchName`
+   - ブランチ名にIssue番号またはLinear識別子（例: `123`、`ENG-123`）を区切り文字で囲まれた語として含むローカルブランチ
+2. 結果に応じて作業場所を決める。
+   - 現在のworktreeが関連ブランチ上にあれば、切り替えずに使う。
+   - 関連ブランチをチェックアウトしたworktreeが1件あれば、そこへ切り替える。
+   - 候補が複数あれば、各候補のパス・ブランチ・最新commit・未コミット変更の有無を示して選択を求める。`--auto` でも推測で選ばない。
+   - worktreeはないが関連するローカルブランチがあれば、`git worktree add {path} {branch}` で作成する。
+   - 関連ブランチがなければ、リモートの既定ブランチをfetchし、`git worktree add --no-track -b {branch} {path} {remote}/{default_branch}` で作成する。`--no-track` は、既定ブランチを上流としたままpushして既定ブランチへ送る事故を避けるためである。ブランチ名はリポジトリの命名規約に従い、規約がなければIssue番号（LinearはIssueの `branchName`）を含める。次回の照合で同じworktreeを見つけられるようにするためである。
+3. 新規作成するworktreeのパスは、メイン以外の既存worktreeがあればそれと同じ親ディレクトリ、なければメインworktreeの親ディレクトリにある `{リポジトリ名}.worktrees/{ブランチ名の/を-に置換}` とする。既存のパスと衝突する場合は作成せずに確認する。
+4. 作業場所を切り替える。セッションの作業ディレクトリを移す手段があれば使う（Claude Codeでは `EnterWorktree` の `path` 指定）。使えない場合は、以降のコマンド・ファイル操作・サブエージェントへの依頼を切替先の絶対パス基準で行う。commiter・pr-creator・pr-fixerなどの別スキルも切替先で実行する。開始時のworktreeでは編集・ステージ・checkoutを行わない。
+5. 切替先の未コミット変更とステージ済み差分は、開始時の作業ツリー確認と同じ規則で扱う。新規worktreeには依存パッケージや `.env` などの未追跡ファイルがない。検証に必要な依存はリポジトリ所定の手順で導入し、秘密情報を含むファイルは複製せず、不足として報告する。
+6. 開始時と切替先のworktreeのパス、ブランチ、既存・新規の別、選んだ根拠を計画に含める。作成したworktreeは作業後も削除しない。
 
 Issueの要件と調査対象のリポジトリ・ブランチを確定したら、実装経路・影響範囲と、既存テスト・Lint・ビルド・CIの設定や検証手順を調べる。独立した実質的な調査に分けられる場合は、読み始める前に利用可能な読み取り向けサブエージェントへ並列で委譲する。単独でも大量の参照仕様などを読む必要があれば、その範囲を委譲する。短い確認や先行結果に依存する調査は親が直接進める。委譲が許可されない、または必要な読み取り手段を子が使えない場合は、親が可能な範囲で調べ、委譲できなかった範囲を報告する。
 
@@ -139,6 +158,7 @@ commit・push・PR作成・Issueリンクが失敗した場合は、成功済み
 ## 5. 結果報告
 
 - 対象Issueのタイトル・URLと実装内容、主な変更ファイル
+- `--worktree` 指定時は、作業したworktreeのパス・ブランチと、既存・新規の別
 - 受け入れ条件の判定と根拠
 - 実行した検証の結果、未実施・未確認の検証と理由
 - commit SHA、push先、PR URL、対象のGitHub Issueへのリンク確認結果など、指定された後処理の成否

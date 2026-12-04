@@ -1,6 +1,6 @@
 ---
 name: pr-fixer
-description: 指定したGitHub PRの単一レビューコメントまたはCI失敗を、タスク文書に依存せず検証して最小修正する。コメント・CI URLを起点に妥当性、根本原因、修正、検証、指定時のcommit・push・PR本文とIssue本文の更新・返信まで扱う。`--watch [<間隔>][,<最大監視回数>]`（例：`--watch 1m,3`）の指定時は、PRのCI失敗と新規レビューコメントを定期監視し、検出した変化を1件ずつ自動修正する。
+description: 指定したGitHub PRの単一レビューコメントまたはCI失敗を、タスク文書に依存せず検証して最小修正する。コメント・CI URLを起点に妥当性、根本原因、修正、検証、指定時のcommit・push・PR本文とIssue本文の更新・返信まで扱う。`--watch [<間隔>][,<最大監視回数>]`（例：`--watch 1m,3`）の指定時は、PRのCI失敗と新規レビューコメントを定期監視し、検出した変化を1件ずつ自動修正する。`--worktree` 指定時は、現在のworktreeが別件の作業中でも、PR headの既存worktreeを探すか新規作成して切り替えてから作業する。
 ---
 
 # PR Fixer
@@ -10,8 +10,8 @@ description: 指定したGitHub PRの単一レビューコメントまたはCI�
 ## 呼び出し
 
 ```text
-$pr-fixer <PRレビューコメントURL or PRのCI失敗URL> [--commit | --commit-push | --commit-push-reply] [--auto] [--request-review] [--issue <Issue URL | ファイルパス>] [--guidelines <パス[,パス...]>]
-$pr-fixer <PR URL> --watch [<間隔>][,<最大監視回数>] (--commit-push | --commit-push-reply) [--request-review] [--issue <Issue URL | ファイルパス>] [--guidelines <パス[,パス...]>]
+$pr-fixer <PRレビューコメントURL or PRのCI失敗URL> [--commit | --commit-push | --commit-push-reply] [--auto] [--request-review] [--worktree] [--issue <Issue URL | ファイルパス>] [--guidelines <パス[,パス...]>]
+$pr-fixer <PR URL> --watch [<間隔>][,<最大監視回数>] (--commit-push | --commit-push-reply) [--request-review] [--worktree] [--issue <Issue URL | ファイルパス>] [--guidelines <パス[,パス...]>]
 ```
 
 位置引数は1つだけ必須とする。
@@ -43,6 +43,7 @@ PRトップURLだけでコメントまたは失敗checkを一意に特定でき�
   - `--watch` 直後のトークンは、`-` で始まらずURLでもない場合だけ値とみなす。
   - `--auto` を暗黙に有効化し、`--commit-push` または `--commit-push-reply` を必須とする。
   - 指定時は `references/watch-mode.md` を読み、その手順で監視する。
+- `--worktree`: 現在のworktreeとブランチが別件の作業中でも、それに触れずPR headのworktreeで作業する。Phase 1で「worktreeの選択」を行い、以降の調査・修正・検証・後処理をそのworktreeで行う。このオプションは、worktreeとローカルブランチの作成、新規worktreeでのPR headのcheckout、および作業場所の切替を許可する。`--issue` と `--guidelines` の相対パスは切替前に解決する。
 
 `--commit-push-reply` と他のcommit系オプションが併記された場合は `--commit-push-reply` として扱う。`--commit-push-reply` をCI失敗URLと併用した場合、および `--request-review` を `--commit-push-reply` なしで指定した場合は、外部操作を行わず入力エラーとして扱う。`--watch` では、PR URL以外の位置引数、間隔・最大監視回数の形式不正、10秒未満の間隔、`--commit-push` と `--commit-push-reply` の未指定を入力エラーとする。`--commit-push-reply` は、監視中に検出したレビューコメントにだけ返信として適用する。commit系オプション未指定の場合は、Phase 8で対象ファイルのステージングとコミットログファイルの出力まで行う。
 
@@ -61,6 +62,20 @@ PRトップURLだけでコメントまたは失敗checkを一意に特定でき�
 読み取ったコンテキストを期待動作の判断と最小修正に使い、指定コメント・CI失敗と無関係なIssue要件の実装へ広げない。
 指定内容を取得・読込できない場合は原因と不足情報を示して確認し、Issueを理解した前提で作業を進めない。
 コード変更がある場合は、fix内容とIssue本文の整合をPhase 7で判定し、Phase 8の「Issue本文の同期」に従って反映する。
+
+### worktreeの選択
+
+`--worktree` 指定時に、Phase 1の5でPRが `OPEN` と確認した後に行う。`CLOSED`・`MERGED` で読み取り専用とした場合は切り替えない。
+
+1. `git worktree list --porcelain` で既存worktreeとチェックアウト中のブランチを取得し、PR headに対応するものを探す。対応とみなすのは、ブランチの上流がPRのhead repositoryの `headRefName` であるもの、または上流が未設定でブランチ名が `headRefName` と一致し、head repositoryがbase repositoryと同じものとする。ブランチ名だけで判定しないのは、forkのPRのheadが `main` などの場合に同名のローカルブランチを誤って選ばないためである。
+2. 結果に応じて作業場所を決める。
+   - 現在のworktreeが対応していれば、切り替えずに使う。
+   - 対応するworktreeが1件あれば、そこへ切り替える。複数あれば、各候補のパス・ブランチ・HEAD・未コミット変更の有無を示して選択を求める。
+   - なければ `gh pr checkout {PR} --repo {owner}/{repo} --worktree {path}` で作成する。forkのPRを含め、head branchの取得と上流の設定を `gh` に任せるためである。失敗した場合は、エラーと作成済みのworktree・ブランチの有無を示して確認する。
+3. 新規作成するworktreeのパスは、メイン以外の既存worktreeがあればそれと同じ親ディレクトリ、なければメインworktreeの親ディレクトリにある `{リポジトリ名}.worktrees/{headRefNameの/を-に置換}` とする。既存のパスと衝突する場合は作成せずに確認する。
+4. 作業場所を切り替える。セッションの作業ディレクトリを移す手段があれば使う（Claude Codeでは `EnterWorktree` の `path` 指定）。使えない場合は、以降のコマンド・ファイル操作・サブエージェントへの依頼を切替先の絶対パス基準で行う。開始時のworktreeでは編集・ステージ・checkoutを行わない。
+5. 切替先のHEADをPR headと照合する。一致しない場合は、未コミット変更がなくfast-forwardできるときだけ `git pull --ff-only` で追従する。ローカルに未pushのcommitがある、または履歴が分岐している場合は、Phase 1の6と同じく編集せずに確認する。未コミット変更はエラーハンドリングの「dirty working tree」と同じ規則で扱う。
+6. 新規worktreeには依存パッケージや `.env` などの未追跡ファイルがない。検証に必要な依存はリポジトリ所定の手順で導入し、秘密情報を含むファイルは複製せず、不足として報告する。作成したworktreeは作業後も削除しない。
 
 ## スコープ
 
@@ -99,7 +114,7 @@ PRトップURLだけでコメントまたは失敗checkを一意に特定でき�
 3. URLから `owner/repo`、PR番号、対象ID（comment / review / run / job / check）を抽出する。
 4. `gh pr view` でPRのstate、title、body、head/baseブランチ、head SHA、head repositoryを取得し、ローカルのbranch・HEAD・remoteと照合する。`--request-review` 指定時は既存reviewのauthor集合も取得し、元コメント投稿者がこの集合に含まれるかだけを判定する。
 5. PRが `CLOSED` または `MERGED` の場合は既定で読み取り専用の検証に留める。ローカルがPR headと一致しなくても、checkoutせず固定したPR headを参照して調査を続ける。別ブランチでの追補修正を求められた場合だけ、対象ブランチとスコープを確認して続行する。
-6. 編集する場合、ローカルが対象headと一致しなければ編集せず、安全な切替・更新方法を提示して確認する。
+6. 編集する場合、`--worktree` 指定時は「worktreeの選択」で作業場所を決める。未指定でローカルが対象headと一致しなければ編集せず、`--worktree` での再実行を含む安全な切替・更新方法を提示して確認する。
 
 ### Phase 2–3での調査の分担
 
@@ -202,6 +217,7 @@ Phase 1で読み取り専用とした場合は、判定にかかわらずPhase 7
 - 対象: {コメント / check名}
 - 分類: {分類}
 - 根拠: {PRの目的・コード・既存契約・ログ・テストの対応}
+- 作業worktree（`--worktree` 指定時）: {パス・ブランチ、既存 / 新規}
 
 ## 修正内容
 - `{path}`: {最小修正の概要}
@@ -314,6 +330,7 @@ commit・push・PR本文更新・Issue本文の同期・返信・review request�
 | コメントが削除済み・権限不足 | APIエラーを提示し、本文またはアクセス権の確認を依頼する |
 | PRがclosed・merged | 読み取り専用で判定し、追補修正が必要なら別ブランチで続けるか確認する |
 | ローカルHEADとPR head不一致 | 編集を停止し、安全なbranch切替・更新方法を確認する |
+| `--worktree` で対応worktreeが複数、または作成・パス衝突で失敗 | 候補またはエラーと作成済みのworktree・ブランチを示し、作業場所の選択を求める |
 | dirty working tree | 重複の有無を調べ、重なる場合だけstash・commit・中断の判断を求める |
 | CIログ取得不能 | check提供元とURLを提示し、ログ提供を依頼する |
 | `--commit-push-reply` とCI失敗URLの併用 | 入力エラーとして、レビューコメントURLを指定するよう案内する |
