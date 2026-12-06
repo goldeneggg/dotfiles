@@ -85,6 +85,9 @@
     ],
     "defaultMode": "acceptEdits"
   },
+  "sandbox": {
+    "excludedCommands": ["git commit *"]
+  },
   "model": "opus",
   "hooks": {
     "PreToolUse": [
