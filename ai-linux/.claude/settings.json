@@ -85,9 +85,6 @@
     ],
     "defaultMode": "acceptEdits"
   },
-  "sandbox": {
-    "excludedCommands": ["git commit *"]
-  },
   "model": "opus",
   "hooks": {
     "PreToolUse": [
@@ -185,11 +182,16 @@
   },
   "outputStyle": "concise",
   "language": "japanese",
+  "sandbox": {
+    "excludedCommands": [
+      "git commit *"
+    ]
+  },
   "alwaysThinkingEnabled": true,
   "effortLevel": "high",
   "modelSettings": {
     "claude-opus-5-5": {
-      "effortLevel": "xhigh"
+      "effortLevel": "high"
     },
     "claude-fable-5-2": {
       "effortLevel": "xhigh"
