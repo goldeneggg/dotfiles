@@ -23,3 +23,18 @@ rex.bind("ctrl+6", "pane.send_key", { key = "ctrl+shift+6" })
 rex.bind("ctrl+7", "pane.send_key", { key = "ctrl+shift+-" })
 rex.bind("ctrl+8", "pane.send_key", { key = "backspace" })
 rex.bind("ctrl+tab", "pane.send_key", { key = "tab" })
+
+-- ===== tmux (~/.tmux.conf and the files it sources; prefix ctrl+t) =====
+-- Every tmux key binding that Rex can run (ctrl+t>ctrl+r, ctrl+t>h/j/k/l,
+-- ctrl+t>shift+h/j/k/l) is already bound above with the same action; by your
+-- decision those existing lines are kept and nothing is added here.
+
+-- ===== Herdr (~/.config/herdr/config.toml; prefix ctrl+t) =====
+-- No key bindings to migrate.
+
+-- ===== Ghostty (~/.config/ghostty/config.ghostty) =====
+-- No key bindings to migrate.
+
+-- ===== iTerm2 (com.googlecode.iterm2.plist) =====
+-- The only key map entry (ctrl+tab sends tab, in every profile) is already bound
+-- above at ctrl+tab; by your decision that existing line is kept.
