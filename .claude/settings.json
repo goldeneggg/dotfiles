@@ -1,6 +1,6 @@
 {
-  "model": "sonnet",
-  "effortLevel": "medium",
+  "model": "opus",
+  "effortLevel": "high",
   "permissions": {
     "defaultMode": "auto"
   }
