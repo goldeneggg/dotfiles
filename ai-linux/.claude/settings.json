@@ -70,19 +70,15 @@
       "Read(**/.git/credentials)",
       "Read(**/credentials.json)",
       "Read(**/service-account*.json)",
-      "Read(./.env)",
-      "Read(./.envrc)",
-      "Read(./secrets/**)",
+      "Read(**/.env)",
+      "Read(**/.envrc)",
+      "Read(**/secrets/**)",
       "Read(~/.aws/**)",
       "Read(~/.gnupg/**)",
       "Read(~/.ssh/id_*)",
       "Bash(rm *--no-preserve-root*)"
     ],
-    "ask": [
-      "Bash(chmod *)",
-      "Bash(chown *)",
-      "Bash(kill *)"
-    ],
+    "ask": [],
     "defaultMode": "auto"
   },
   "model": "opus",
