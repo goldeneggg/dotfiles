@@ -1,15 +1,16 @@
 ---
 name: pr-reviewer
-description: GitHub PRまたはローカルブランチを静的レビューし、コード品質・規約・セキュリティ・退行リスクを評価する。blindレビュー、ファイル出力、明示指定のPR投稿を扱う。
+description: GitHub PRまたはローカルブランチを静的レビューし、コード品質・規約・セキュリティ・退行リスクを評価する。blindレビュー、ファイル出力、明示指定のPR投稿を扱う。`--reviewer-num` で重点観点の異なる複数レビュワーによる並列レビューを指定できる。
 ---
 
 # PR Reviewer
 
 ## 入力
 
-`<PR URL | owner/repo PR番号 | ブランチ名> [--base branch] [--outline 概要 | --blind] [--output file,pr-comment,pr-thread,pr-thread-summary,pr-thread-summary-after] [--submit] [--rule files] [--issue <Issue URL | ファイルパス>]`
+`<PR URL | owner/repo PR番号 | ブランチ名> [--base branch] [--outline 概要 | --blind] [--output file,pr-comment,pr-thread,pr-thread-summary,pr-thread-summary-after] [--submit] [--rule files] [--issue <Issue URL | ファイルパス>] [--reviewer-num N]`
 
 baseは未指定ならmain。
+`--reviewer-num` はレビュワー数で、既定は1、指定できるのは1〜5の整数。範囲外や整数でない値は、対象を取得する前に入力エラーとして訂正を求める。2以上の場合は [複数レビュワーの手順](references/multi-reviewer.md) に従う。
 出力は既定でチャットのみ。`--output` の `file` はレポートの追加保存、`pr-comment` はレポート全文の投稿、`pr-thread` は指摘ごとのスレッド投稿、`pr-thread-summary` はスレッドと要約を含むReviewの提出を指定する。
 `pr-thread-summary-after` は、スレッドを先に提出し、取得できたスレッドURLを添えた要約を通常のPRコメントとして後から投稿する。
 PR向けの出力形式は一つ選べる。`file` はどの形式とも併用できる。
@@ -24,7 +25,7 @@ PR向けの出力形式は一つ選べる。`file` はどの形式とも併用�
 - 同じSHAの既存コードを読む方法（リポジトリとSHAによる参照、または固定したsnapshot）。
 
 固定対象を受け取った場合は、可変のPR・branchからdiffや既存コードを取り直さない。比較方式・端点・diffの対応を確認し、不足・不一致を黙って別の版で補わない。
-結果とともに、使用したリポジトリ・比較端点・比較方式・diffのdigestを呼出し元へ返す。固定対象による委譲では再委譲せず、`--output` と `--submit` を受け取らず、結果の返却だけを行う。
+結果とともに、使用したリポジトリ・比較端点・比較方式・diffのdigestを呼出し元へ返す。固定対象による委譲では再委譲せず、`--output`・`--submit`・`--reviewer-num` を受け取らず、結果の返却だけを行う。
 
 ## Issueコンテキスト
 
@@ -69,6 +70,8 @@ diff、既存コード、公開規約、明示rule、必要な公式仕様だけ
 - 根拠と矛盾する主張、確認不能な主張、個人的な好みを実装の正しさや問題の免除の根拠にしない。検証結果を整理した後、確認できた要件・規約・コードの事実に基づいて通常のレビューを続ける。判断できない点は未確認事項に残す。
 
 ## 読み取りレビューを分担する
+
+`--reviewer-num` が2以上の場合は、この節の範囲分担を使わず、[複数レビュワーの手順](references/multi-reviewer.md) に従う。以下は1の場合の手順である。
 
 通常入力では比較端点を固定し、PR説明があればその主張を検証してから、コードの評価を始める。独立した実質的な調査や大量の読み取りは、利用可能で許可されている読み取り向けサブエージェントへ着手時に委譲する。変更を重複しない機能・ファイル群に分け、独立した担当を並列に進める。短い確認や先行結果に依存する調査は親が行う。サブエージェントを使えない場合も直接調査を続け、委譲できなかった範囲を明記する。
 
