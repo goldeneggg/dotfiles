@@ -3,5 +3,9 @@
   "effortLevel": "high",
   "permissions": {
     "defaultMode": "auto"
+  },
+  "sandbox": {
+    "enabled": true,
+    "excludedCommands": ["git fetch *", "git pull *", "git push *", "gh *"]
   }
 }
