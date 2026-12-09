@@ -1,330 +1,330 @@
 # >>>>>>>>>> common global rules
 prefix_rule(
-    pattern = [["sudo", "\\sudo"]],
+    pattern = ["sudo"],
     decision = "forbidden",
     justification = "Synced from Claude permissions.deny: Bash(sudo *)",
 )
 
 prefix_rule(
-    pattern = [["chmod", "\\chmod"]],
+    pattern = ["chmod"],
     decision = "prompt",
     justification = "Synced from Claude permissions.ask: Bash(chmod *)",
 )
 
 prefix_rule(
-    pattern = [["chown", "\\chown"]],
+    pattern = ["chown"],
     decision = "prompt",
     justification = "Synced from Claude permissions.ask: Bash(chown *)",
 )
 
 prefix_rule(
-    pattern = [["kill", "\\kill"]],
+    pattern = ["kill"],
     decision = "prompt",
     justification = "Synced from Claude permissions.ask: Bash(kill *)",
 )
 
 prefix_rule(
-    pattern = [["rm", "\\rm"]],
+    pattern = ["rm"],
     decision = "prompt",
     justification = "Synced from Claude permissions.ask: Bash(rm *)",
 )
 
 prefix_rule(
-    pattern = [["rmdir", "\\rmdir"]],
+    pattern = ["rmdir"],
     decision = "prompt",
     justification = "Synced from Claude permissions.ask: Bash(rmdir *)",
 )
 
 prefix_rule(
-    pattern = [["fd", "\\fd"]],
+    pattern = ["fd"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(fd *)",
 )
 
 prefix_rule(
-    pattern = [["rg", "\\rg"]],
+    pattern = ["rg"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(rg *)",
 )
 
 prefix_rule(
-    pattern = [["rga", "\\rga"]],
+    pattern = ["rga"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(rga *)",
 )
 
 prefix_rule(
-    pattern = [["cat", "\\cat"]],
+    pattern = ["cat"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(cat *)",
 )
 
 prefix_rule(
-    pattern = [["head", "\\head"]],
+    pattern = ["head"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(head *)",
 )
 
 prefix_rule(
-    pattern = [["tail", "\\tail"]],
+    pattern = ["tail"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(tail *)",
 )
 
 prefix_rule(
-    pattern = [["less", "\\less"]],
+    pattern = ["less"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(less *)",
 )
 
 prefix_rule(
-    pattern = [["sort", "\\sort"]],
+    pattern = ["sort"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(sort *)",
 )
 
 prefix_rule(
-    pattern = [["uniq", "\\uniq"]],
+    pattern = ["uniq"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(uniq *)",
 )
 
 prefix_rule(
-    pattern = [["awk", "\\awk"]],
+    pattern = ["awk"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(awk *)",
 )
 
 prefix_rule(
-    pattern = [["sed", "\\sed"]],
+    pattern = ["sed"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(sed *)",
 )
 
 prefix_rule(
-    pattern = [["find", "\\find"]],
+    pattern = ["find"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(find *)",
 )
 
 prefix_rule(
-    pattern = [["grep", "\\grep"]],
+    pattern = ["grep"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(grep *)",
 )
 
 prefix_rule(
-    pattern = [["pwd", "\\pwd"]],
+    pattern = ["pwd"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(pwd *)",
 )
 
 prefix_rule(
-    pattern = [["ls", "\\ls"]],
+    pattern = ["ls"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(ls *)",
 )
 
 prefix_rule(
-    pattern = [["tree", "\\tree"]],
+    pattern = ["tree"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(tree *)",
 )
 
 prefix_rule(
-    pattern = [["wc", "\\wc"]],
+    pattern = ["wc"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(wc *)",
 )
 
 prefix_rule(
-    pattern = [["stat", "\\stat"]],
+    pattern = ["stat"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(stat *)",
 )
 
 prefix_rule(
-    pattern = [["file", "\\file"]],
+    pattern = ["file"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(file *)",
 )
 
 prefix_rule(
-    pattern = [["printf", "\\printf"]],
+    pattern = ["printf"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(printf:*)",
 )
 
 prefix_rule(
-    pattern = [["history", "\\history"]],
+    pattern = ["history"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(history:*)",
 )
 
 prefix_rule(
-    pattern = [["diff", "\\diff"]],
+    pattern = ["diff"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(diff:*)",
 )
 
 prefix_rule(
-    pattern = [["cd", "\\cd"]],
+    pattern = ["cd"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(cd *)",
 )
 
 prefix_rule(
-    pattern = [["date", "\\date"]],
+    pattern = ["date"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(date *)",
 )
 
 prefix_rule(
-    pattern = [["whoami", "\\whoami"]],
+    pattern = ["whoami"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(whoami *)",
 )
 
 prefix_rule(
-    pattern = [["hostname", "\\hostname"]],
+    pattern = ["hostname"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(hostname *)",
 )
 
 prefix_rule(
-    pattern = [["uname", "\\uname"]],
+    pattern = ["uname"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(uname *)",
 )
 
 prefix_rule(
-    pattern = [["id", "\\id"]],
+    pattern = ["id"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(id *)",
 )
 
 prefix_rule(
-    pattern = [["bash", "\\bash"], "-n"],
+    pattern = ["bash", "-n"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(bash -n *)",
 )
 
 prefix_rule(
-    pattern = [["gh", "\\gh"], "issue", "list"],
+    pattern = ["gh", "issue", "list"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(gh issue list *)",
 )
 
 prefix_rule(
-    pattern = [["gh", "\\gh"], "issue", "view"],
+    pattern = ["gh", "issue", "view"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(gh issue view *)",
 )
 
 prefix_rule(
-    pattern = [["gh", "\\gh"], "issue", "status"],
+    pattern = ["gh", "issue", "status"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(gh issue status *)",
 )
 
 prefix_rule(
-    pattern = [["gh", "\\gh"], "pr", "list"],
+    pattern = ["gh", "pr", "list"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(gh pr list *)",
 )
 
 prefix_rule(
-    pattern = [["gh", "\\gh"], "pr", "view"],
+    pattern = ["gh", "pr", "view"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(gh pr view *)",
 )
 
 prefix_rule(
-    pattern = [["gh", "\\gh"], "pr", "status"],
+    pattern = ["gh", "pr", "status"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(gh pr status *)",
 )
 
 prefix_rule(
-    pattern = [["gh", "\\gh"], "pr", "diff"],
+    pattern = ["gh", "pr", "diff"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(gh pr diff *)",
 )
 
 prefix_rule(
-    pattern = [["gh", "\\gh"], "run", "list"],
+    pattern = ["gh", "run", "list"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(gh run list *)",
 )
 
 prefix_rule(
-    pattern = [["gh", "\\gh"], "run", "view"],
+    pattern = ["gh", "run", "view"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(gh run view *)",
 )
 
 prefix_rule(
-    pattern = [["gh", "\\gh"], "workflow", "list"],
+    pattern = ["gh", "workflow", "list"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(gh workflow list *)",
 )
 
 prefix_rule(
-    pattern = [["gh", "\\gh"], "workflow", "view"],
+    pattern = ["gh", "workflow", "view"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(gh workflow view *)",
 )
 
 prefix_rule(
-    pattern = [["gh", "\\gh"], "search"],
+    pattern = ["gh", "search"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(gh search *)",
 )
 
 prefix_rule(
-    pattern = [["git", "\\git"], "branch"],
+    pattern = ["git", "branch"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(git branch *)",
 )
 
 prefix_rule(
-    pattern = [["git", "\\git"], "diff"],
+    pattern = ["git", "diff"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(git diff *)",
 )
 
 prefix_rule(
-    pattern = [["git", "\\git"], "show"],
+    pattern = ["git", "show"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(git show *)",
 )
 
 prefix_rule(
-    pattern = [["git", "\\git"], "log"],
+    pattern = ["git", "log"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(git log *)",
 )
 
 prefix_rule(
-    pattern = [["git", "\\git"], "status"],
+    pattern = ["git", "status"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(git status *)",
 )
 
 prefix_rule(
-    pattern = [["git", "\\git"], "fetch"],
+    pattern = ["git", "fetch"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(git fetch *)",
 )
 
 prefix_rule(
-    pattern = [["git", "\\git"], "add"],
+    pattern = ["git", "add"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(git add *)",
 )
 
 prefix_rule(
-    pattern = [["git", "\\git"], "commit"],
+    pattern = ["git", "commit"],
     decision = "allow",
     justification = "Synced from Claude permissions.allow: Bash(git commit *)",
 )

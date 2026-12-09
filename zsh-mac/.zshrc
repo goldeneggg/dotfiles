@@ -12,7 +12,8 @@ source ~/.zshrc.tmux
 source ~/.zshrc.grep
 source ~/.zshrc.golang
 source ~/.zshrc.ssh
-source ~/.zshrc.aliases
+# AIエージェント（Claude Code は子プロセスに CLAUDECODE=1 を設定）のコマンドが alias で挙動を変えないよう読み込まない
+[[ -z "${CLAUDECODE}" ]] && source ~/.zshrc.aliases
 #source ~/.zshrc.base16
 
 #- using fzf if exists
