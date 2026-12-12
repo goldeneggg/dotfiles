@@ -10,3 +10,46 @@ auto_switch = false
 
 [ui.toast]
 delivery = "system"
+
+# ワークスペース: 2行目に run の状態・フェーズ・改善の回数・PR を出し、状態で色を変える
+# Note: テーマ別推奨設定
+# | 対象 | 推奨設定（Catppuccin Mocha） | TokyoNight Storm |
+# | --- | --- | --- |
+# | 作業中 | `#89b4fa` | `#7aa2f7`（blue） |
+# | 判断待ち | `#f38ba8` | `#f7768e`（red） |
+# | 完了 | `#a6e3a1` | `#9ece6a`（green） |
+# | 停止 | `#9399b2` | `#737aa2`（dark5。背景 `#24283b` の上で控えめに見える灰色） |
+[ui.sidebar.spaces]
+rows = [
+  ["state_icon", "workspace"],
+  [
+    { token = "$status", bold = true, rules = [
+      { equals = "作業中", fg = "#7aa2f7" },
+      { equals = "判断待ち", fg = "#f7768e" },
+      { equals = "完了", fg = "#9ece6a" },
+      { equals = "停止", fg = "#737aa2" },
+    ] },
+    "$phase",
+    "$iter",
+    "$pr",
+  ],
+  ["branch", "git_status"],
+]
+
+# エージェント: 2行目に役割（表示名）と状態の文言を出し、役割で色を変える
+# Note: テーマ別推奨設定
+# | 対象 | 推奨設定（Catppuccin Mocha） | TokyoNight Storm |
+# | --- | --- | --- |
+# | 実装担当 | `#fab387` | `#ff9e64`（orange） |
+# | レビュー担当 | `#cba6f7` | `#bb9af7`（magenta） |
+[ui.sidebar.agents]
+rows = [
+  ["state_icon", "machine", "workspace", "tab"],
+  [
+    { token = "agent", rules = [
+      { starts_with = "実装担当", fg = "#ff9e64" },
+      { starts_with = "レビュー担当", fg = "#bb9af7" },
+    ] },
+    "state_text",
+  ],
+]
