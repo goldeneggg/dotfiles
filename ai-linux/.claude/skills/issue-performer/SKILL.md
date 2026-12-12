@@ -168,7 +168,7 @@ Issue・PR本文のチェックリストは、読み手が「何が終わり、�
 最初に `gh pr view "$pr_url" --json headRefOid` で作成時のhead SHAを取得して固定する。Issue番号は解決済みのIssue URLへ変換し、GitHub Issue URLまたはLinear Issue URLを `issue_url` として以後の呼び出しに使う。
 
 1. [pr-reviewer](../pr-reviewer/SKILL.md)を `$pr-reviewer "$pr_url" --output pr-thread-summary --issue "$issue_url"` で1回呼び出す。投稿の成否が不明な場合を含めて再呼び出ししない。レビューに失敗しても、PR URLと固定したhead SHAを安全に確認できる場合はCI確認を続ける。
-2. 固定したhead SHAのcheckを約10秒間隔で確認する。各取得時にPRの現在のhead SHAが固定値と一致することを確認し、異なれば監視と修正を停止する。監視開始から5分以内にcheckが1件も登録されなければ「CIなし」として修正を省略する。checkが登録された場合は、監視開始から合計60分を上限として、すべてが `pass`、`fail`、`skipping`、`cancel` のいずれかになるまで待つ。期限内に完了しなければ、判明済みの失敗があっても修正を開始せず、未完了checkを報告する。workflowの再実行は行わない。
+2. 固定したhead SHAのcheckを約10秒間隔で確認する。各取得時にPRの現在のhead SHAが固定値と一致することを確認し、異なれば監視と修正を停止する。監視開始から2分以内にcheckが1件も登録されなければ「CIなし」として修正を省略する。checkが登録された場合は、監視開始から合計40分を上限として、すべてが `pass`、`fail`、`skipping`、`cancel` のいずれかになるまで待つ。期限内に完了しなければ、判明済みの失敗があっても修正を開始せず、未完了checkを報告する。workflowの再実行は行わない。
 3. `fail` がなければ修正を省略する。失敗checkが同じGitHub Actions runに属する場合は、そのrun URLを修正対象とする。複数runが失敗した場合は、依存関係上流の失敗を優先し、判別できなければ開始時刻が最も早い失敗runを1件選ぶ。GitHub Actions以外では、選んだ失敗checkを一意に特定できるURLを使う。選ばなかった失敗は未処理として記録する。
 4. [pr-fixer](../pr-fixer/SKILL.md)を `$pr-fixer "$failure_url" --commit-push --auto --issue "$issue_url"` で1回だけ呼び出す。`--guidelines`指定時は、解決済み絶対パスを元の順序で追加する。pr-fixerの結果にかかわらず、レビューの再実行、fix後のCI待機、別の失敗への2回目のpr-fixer呼び出しは行わない。
 5. 前項までのフォローが終了したら `gh pr view "$pr_url" --json isDraft --jq '.isDraft'` でPRのDraft状態を確認する。`true`なら `gh pr ready "$pr_url"` でReady for reviewに変更し、再取得した `isDraft` が `false` であることを確認する。すでに `false` なら変更しない。レビュー、CI待機、pr-fixerの成否にかかわらずこの確認を行うが、PR URLを安全に特定できない場合は実行せず理由を報告する。
