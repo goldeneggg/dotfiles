@@ -11,6 +11,8 @@
 #
 # init: 現時点のコメント・失敗check・approveを既知として記録し、監視の基準点にする。
 # wait: 間隔ごとにPRを確認し、新規イベントの検出または停止条件で終了する。
+#   approveによる停止は、監視開始後のapproveがあり、現在のheadに未完了のCIがなく、
+#   その回に新規イベントがない場合に限る。approve後に完了したCIの失敗を見逃さないためである。
 #
 # 出力（JSON Lines）: 新規イベントを1行ずつ出力し、最終行に必ず
 #   {"kind":"status", ..., "stop_reason": null | "pr_not_open" | "approved" | "max_polls_reached"}
@@ -32,7 +34,7 @@ readonly DEFAULT_MAX_POLLS=5
 readonly MIN_INTERVAL_SECONDS=10
 
 usage() {
-  sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit "${EXIT_USAGE_ERROR}"
 }
 
@@ -88,6 +90,7 @@ fetch_pr_state() {
 
 # 各イベントを "<key>\t<JSON>" の1行で出力する。keyは既知判定に使う一意な識別子。
 # approveだけは処理対象ではなく停止条件のため、"approval:<id>\t<login>" で出力する。
+# 未完了のCIは停止条件の判定だけに使うため、"pending:<id>\t<名前>" で出力する。
 collect_events() {
   local head_sha="$1"
   local bot_expr='(.user.type == "Bot" or (.user.login | endswith("[bot]")))'
@@ -117,25 +120,30 @@ collect_events() {
 
   run_gh api --paginate "repos/${REPO}/commits/${head_sha}/check-runs?per_page=100" --jq "
     .check_runs[]
-    | select(.status == \"completed\")
-    | select(.conclusion == \"failure\" or .conclusion == \"timed_out\" or .conclusion == \"startup_failure\")
-    | {kind: \"check_run\", key: \"check_run:\(.id)\", url: .html_url, name: .name,
-       conclusion: .conclusion, head_sha: .head_sha, created_at: .completed_at}
-    | \"\(.key)\t\(tojson)\"" || return 1
+    | if .status != \"completed\" then \"pending:check_run:\(.id)\t\(.name)\"
+      elif (.conclusion == \"failure\" or .conclusion == \"timed_out\" or .conclusion == \"startup_failure\") then
+        {kind: \"check_run\", key: \"check_run:\(.id)\", url: .html_url, name: .name,
+         conclusion: .conclusion, head_sha: .head_sha, created_at: .completed_at}
+        | \"\(.key)\t\(tojson)\"
+      else empty end" || return 1
 
   # GitHub Actions以外のCIが使うcommit status。contextごとの最新状態だけが返る。
+  # statusが1件もなくても全体の .state は pending になるため、個々のstatusで判定する。
   run_gh api "repos/${REPO}/commits/${head_sha}/status" --jq "
     .sha as \$sha | .statuses[]
-    | select(.state == \"failure\" or .state == \"error\")
-    | {kind: \"status\", key: \"status:\(.id)\", url: .target_url, name: .context,
-       conclusion: .state, head_sha: \$sha, created_at: .updated_at}
-    | \"\(.key)\t\(tojson)\"" || return 1
+    | if .state == \"pending\" then \"pending:status:\(.id)\t\(.context)\"
+      elif (.state == \"failure\" or .state == \"error\") then
+        {kind: \"status\", key: \"status:\(.id)\", url: .target_url, name: .context,
+         conclusion: .state, head_sha: \$sha, created_at: .updated_at}
+        | \"\(.key)\t\(tojson)\"
+      else empty end" || return 1
 }
 
-# PRの状態を取得し、PR_STATEとHEAD_SHAへ設定する。OPENならイベントもEVENTSへ設定する。
+# PRの状態を取得し、PR_STATEとHEAD_SHAへ設定する。OPENならイベントをEVENTSへ、
+# 現在のheadで未完了のCIの件数をPENDING_CIへ設定する。
 # exitで終了コードを呼出し元へ伝えるため、コマンド置換（サブシェル）で呼ばない。
 load_pr_snapshot() {
-  local pr_state_line
+  local pr_state_line collected
   pr_state_line="$(fetch_pr_state)" || {
     echo "エラー: PR ${REPO}#${PR_NUMBER} の状態を取得できませんでした" >&2
     exit "${EXIT_FETCH_ERROR}"
@@ -143,11 +151,24 @@ load_pr_snapshot() {
   PR_STATE="${pr_state_line%%$'\t'*}"
   HEAD_SHA="${pr_state_line#*$'\t'}"
   EVENTS=""
+  PENDING_CI=0
   [ "${PR_STATE}" = "OPEN" ] || return 0
-  EVENTS="$(collect_events "${HEAD_SHA}")" || {
+  collected="$(collect_events "${HEAD_SHA}")" || {
     echo "エラー: PR ${REPO}#${PR_NUMBER} (head ${HEAD_SHA}) のコメントまたはcheckを取得できませんでした" >&2
     exit "${EXIT_FETCH_ERROR}"
   }
+  EVENTS="$(printf '%s\n' "${collected}" | grep -v '^pending:' || true)"
+  PENDING_CI="$(printf '%s\n' "${collected}" | grep -c '^pending:' || true)"
+}
+
+# 監視開始後にapproveしたユーザーを、重複を除いたJSON配列で出力する。
+# GitHubのloginは英数字・ハイフン（botは末尾の[bot]）だけのため、エスケープは不要である。
+approved_by_json() {
+  local login json=""
+  while IFS= read -r login; do
+    [ -n "${login}" ] && json="${json:+${json},}\"${login}\""
+  done < <(awk '!seen[$0]++' "${STATE_DIR}/approved_by")
+  printf '[%s]' "${json}"
 }
 
 # 引数: stop_reason（"null" またはJSON文字列）, approved_byのJSON配列, 追加のJSONフィールド
@@ -155,9 +176,9 @@ print_status() {
   local stop_reason="$1"
   local approved_by="$2"
   local extra_fields="${3:-}"
-  printf '{"kind":"status","pr_state":"%s","head_sha":"%s","polls_done":%s,"max_polls":%s,"interval_seconds":%s,"stop_reason":%s,"approved_by":%s%s}\n' \
+  printf '{"kind":"status","pr_state":"%s","head_sha":"%s","polls_done":%s,"max_polls":%s,"interval_seconds":%s,"stop_reason":%s,"approved_by":%s,"pending_checks":%s%s}\n' \
     "${PR_STATE}" "${HEAD_SHA}" "${POLLS_DONE}" "${MAX_POLLS}" "${INTERVAL_SECONDS}" \
-    "${stop_reason}" "${approved_by}" "${extra_fields}"
+    "${stop_reason}" "${approved_by}" "${PENDING_CI}" "${extra_fields}"
 }
 
 run_init() {
@@ -173,6 +194,8 @@ run_init() {
   printf 'repo=%s\npr=%s\ninterval_seconds=%s\nmax_polls=%s\n' \
     "${REPO}" "${PR_NUMBER}" "${INTERVAL_SECONDS}" "${MAX_POLLS}" >"${STATE_DIR}/config"
   echo "${POLLS_DONE}" >"${STATE_DIR}/polls_done"
+  # 開始前のapproveは停止条件に数えないため、approved_byは空で始める。
+  : >"${STATE_DIR}/approved_by"
   if [ -n "${EVENTS}" ]; then
     printf '%s\n' "${EVENTS}" | cut -f1 >"${STATE_DIR}/seen"
   else
@@ -203,11 +226,12 @@ run_wait() {
   if [ "${POLLS_DONE}" -ge "${MAX_POLLS}" ]; then
     PR_STATE="UNKNOWN"
     HEAD_SHA=""
-    print_status '"max_polls_reached"' '[]'
+    PENDING_CI="null"
+    print_status '"max_polls_reached"' "$(approved_by_json)"
     return 0
   fi
 
-  local key value new_keys approved_by stop_reason
+  local key value new_keys has_new_events stop_reason
   while true; do
     sleep "${INTERVAL_SECONDS}"
     load_pr_snapshot
@@ -215,33 +239,37 @@ run_wait() {
     echo "${POLLS_DONE}" >"${STATE_DIR}/polls_done"
 
     if [ "${PR_STATE}" != "OPEN" ]; then
-      print_status '"pr_not_open"' '[]'
+      print_status '"pr_not_open"' "$(approved_by_json)"
       return 0
     fi
 
     new_keys=""
-    approved_by=""
+    has_new_events=false
     while IFS=$'\t' read -r key value; do
       [ -z "${key}" ] && continue
       grep -Fxq -- "${key}" "${STATE_DIR}/seen" && continue
       new_keys="${new_keys}${key}"$'\n'
       if [[ "${key}" == approval:* ]]; then
-        approved_by="${approved_by:+${approved_by},}\"${value}\""
+        # 以降のwait呼出しでも停止条件に使うため、状態ディレクトリへ残す。
+        echo "${value}" >>"${STATE_DIR}/approved_by"
       else
+        has_new_events=true
         printf '%s\n' "${value}"
       fi
     done <<<"${EVENTS}"
     # 出力後に記録する。途中で中断されても未出力のイベントは失われない。
     printf '%s' "${new_keys}" >>"${STATE_DIR}/seen"
 
+    # 新規イベントがある回は、その処理（修正のpushで新しいCIが走る）を待ってから
+    # approveによる停止を判定するため、approvedにしない。
     stop_reason="null"
-    if [ -n "${approved_by}" ]; then
+    if [ "${has_new_events}" = false ] && [ -s "${STATE_DIR}/approved_by" ] && [ "${PENDING_CI}" -eq 0 ]; then
       stop_reason='"approved"'
     elif [ "${POLLS_DONE}" -ge "${MAX_POLLS}" ]; then
       stop_reason='"max_polls_reached"'
     fi
-    if [ -n "${new_keys}" ] || [ "${stop_reason}" != "null" ]; then
-      print_status "${stop_reason}" "[${approved_by}]"
+    if [ "${has_new_events}" = true ] || [ "${stop_reason}" != "null" ]; then
+      print_status "${stop_reason}" "$(approved_by_json)"
       return 0
     fi
   done

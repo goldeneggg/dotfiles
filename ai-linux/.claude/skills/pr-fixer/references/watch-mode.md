@@ -32,15 +32,19 @@ Phase 1の入力解析で次を確認する。満たさない場合は、監視�
 
 gh認証ユーザー自身のコメント・reviewは除外する。`--commit-push-reply` で投稿した返信を新規コメントとして再検出し、処理が自己ループするのを防ぐためである。実行中・キャンセル・skipのcheckは対象外とする。
 
-監視開始後の新しいapproveはイベントとして処理せず、停止条件として `status` 行で報告する。開始時点で既にapprove済みのPRでも監視は始め、その後に別のapproveが付いた時点で終える。
+監視開始後の新しいapproveはイベントとして処理せず、停止条件として `status` 行で報告する。開始時点で既にapprove済みのPRでも監視は始め、その後に別のapproveが付いた時点から停止の判定を始める。
+
+approveがあっても、現在のheadに未完了のCI（`completed` でないcheck run、`pending` のcommit status）が残っている間、またはその回に新規イベントを検出した場合は監視を続ける。CIの完了より先にapproveされた場合でも、その後のCI失敗や、修正のpushで走るCIの結果を見逃さないためである。
 
 ## スクリプトの出力
 
 `init` と `wait` は、新規イベントを1行1件のJSONで出力し、最終行に必ず次の `status` 行を出力する。
 
 ```json
-{"kind":"status","pr_state":"OPEN","head_sha":"...","polls_done":2,"max_polls":3,"interval_seconds":60,"stop_reason":null,"approved_by":[]}
+{"kind":"status","pr_state":"OPEN","head_sha":"...","polls_done":2,"max_polls":3,"interval_seconds":60,"stop_reason":null,"approved_by":[],"pending_checks":0}
 ```
+
+`approved_by` は監視開始後にapproveしたユーザー、`pending_checks` は現在のheadで未完了のCIの件数である。
 
 `stop_reason` は次のいずれかである。
 
@@ -48,10 +52,10 @@ gh認証ユーザー自身のコメント・reviewは除外する。`--commit-pu
 |---|---|
 | `null` | 監視を続ける |
 | `"pr_not_open"` | PRがmerge・closeされた。イベントは出力しない |
-| `"approved"` | 新しいapproveが付いた。`approved_by` にapproveしたユーザーを示す |
+| `"approved"` | 監視開始後にapproveが付き、未完了のCIがなく、その回に新規イベントもない。イベントは出力しない |
 | `"max_polls_reached"` | 最大監視回数に達した |
 
-`approved` と `max_polls_reached` では、同じ回に検出したイベントも出力される。そのイベントを処理し終えてから監視を終える。
+`max_polls_reached` では、同じ回に検出したイベントも出力される。そのイベントを処理し終えてから監視を終える。
 
 終了コードは `0`（正常。`status` 行あり）、`1`（GitHub APIからの取得失敗）、`2`（入力エラー）のいずれかである。
 
@@ -115,7 +119,7 @@ bash <skill-dir>/scripts/watch_pr_events.bash wait --state-dir {state_dir}
 次のいずれかで監視を終える。
 
 - PRがmerge・closeされた（`stop_reason: "pr_not_open"`）。
-- PRに新しいapproveが付いた（`stop_reason: "approved"`）。
+- PRに新しいapproveが付き、CIがすべて完了した（`stop_reason: "approved"`）。
 - 最大監視回数に達した（`stop_reason: "max_polls_reached"`）。
 - ユーザーが停止を指示した。
 - 手順2・4で定めた停止条件に該当した。
@@ -125,7 +129,7 @@ bash <skill-dir>/scripts/watch_pr_events.bash wait --state-dir {state_dir}
 ```markdown
 ## 監視結果
 - 対象PR: {PR URL}
-- 停止理由: {PRのmerge・close / {ユーザー}によるapprove / 最大監視回数（{N}回）に到達 / ユーザー指示 / エラーと内容}
+- 停止理由: {PRのmerge・close / {ユーザー}によるapproveとCI完了 / 最大監視回数（{N}回）に到達 / ユーザー指示 / エラーと内容}
 - 監視回数: {polls_done}/{max_polls}（間隔 {間隔}）
 - 最終head SHA: {SHA}
 - 作業worktree（`--worktree` 指定時）: {パス・ブランチ、既存 / 新規}
@@ -142,4 +146,4 @@ bash <skill-dir>/scripts/watch_pr_events.bash wait --state-dir {state_dir}
 - {停止時に残った変更、未検証条件、または「なし」}
 ```
 
-結果欄は「修正済み（commit SHA）」「修正不要」「対象外」「要判断」「失敗」のいずれかとし、返信・review requestを行った場合は併記する。最大監視回数で終えた場合、最後のpushに対するCIの結果は未確認のことがあるため、その旨を「未完了・未検証」に書く。
+結果欄は「修正済み（commit SHA）」「修正不要」「対象外」「要判断」「失敗」のいずれかとし、返信・review requestを行った場合は併記する。最大監視回数で終えた場合、最後のpushに対するCIの結果は未確認のことがあるため、その旨を「未完了・未検証」に書く。`approved_by` が空でなく `pending_checks` が1以上で終えた場合は、「approve済み・CI未完了（{件数}件）」と書く。
