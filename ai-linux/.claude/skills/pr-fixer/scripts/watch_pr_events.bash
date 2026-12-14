@@ -90,7 +90,8 @@ fetch_pr_state() {
 
 # 各イベントを "<key>\t<JSON>" の1行で出力する。keyは既知判定に使う一意な識別子。
 # approveだけは処理対象ではなく停止条件のため、"approval:<id>\t<login>" で出力する。
-# 未完了のCIは停止条件の判定だけに使うため、"pending:<id>\t<名前>" で出力する。
+# 未完了のCIは停止条件の判定で件数だけを使うため、"pending:<id>" で出力する。
+# check名を含めないのは、名前の改行が偽のイベント行として解釈されるのを防ぐためである。
 collect_events() {
   local head_sha="$1"
   local bot_expr='(.user.type == "Bot" or (.user.login | endswith("[bot]")))'
@@ -120,7 +121,7 @@ collect_events() {
 
   run_gh api --paginate "repos/${REPO}/commits/${head_sha}/check-runs?per_page=100" --jq "
     .check_runs[]
-    | if .status != \"completed\" then \"pending:check_run:\(.id)\t\(.name)\"
+    | if .status != \"completed\" then \"pending:check_run:\(.id)\"
       elif (.conclusion == \"failure\" or .conclusion == \"timed_out\" or .conclusion == \"startup_failure\") then
         {kind: \"check_run\", key: \"check_run:\(.id)\", url: .html_url, name: .name,
          conclusion: .conclusion, head_sha: .head_sha, created_at: .completed_at}
@@ -131,7 +132,7 @@ collect_events() {
   # statusが1件もなくても全体の .state は pending になるため、個々のstatusで判定する。
   run_gh api "repos/${REPO}/commits/${head_sha}/status" --jq "
     .sha as \$sha | .statuses[]
-    | if .state == \"pending\" then \"pending:status:\(.id)\t\(.context)\"
+    | if .state == \"pending\" then \"pending:status:\(.id)\"
       elif (.state == \"failure\" or .state == \"error\") then
         {kind: \"status\", key: \"status:\(.id)\", url: .target_url, name: .context,
          conclusion: .state, head_sha: \$sha, created_at: .updated_at}
