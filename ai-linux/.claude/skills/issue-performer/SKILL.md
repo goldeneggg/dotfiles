@@ -1,6 +1,6 @@
 ---
 name: issue-performer
-description: GitHub Issue番号・Issue URLまたはLinear URLを起点に、要件理解、計画提示、実装、検証、指定時のcommit・push・PR作成と1回限りのPRレビュー・初回CIフォロー・Ready化まで行う。`--worktree` 指定時は、現在のworktreeが別件の作業中でも、Issueに対応する既存worktreeを探すか新規作成して切り替えてから作業する。Issue単体の実装依頼に使用する。
+description: GitHub Issue番号・Issue URLまたはLinear URLを起点に、要件理解、計画提示、実装、検証、指定時のcommit・push・PR作成と1回限りのPRレビュー・初回CIフォロー・Ready化まで行う。`--worktree` 指定時は、現在のworktreeが別件の作業中でも、Issueに対応する既存worktreeを探すか新規作成して切り替えてから作業する。Issue単体の実装依頼に使用する。親Issueのsub-issueや複数Issueを並行・監督付きで進める場合はissue-conductorを使う。
 ---
 
 # Issue Performer
