@@ -2,6 +2,12 @@ onboarding = false
 [keys]
 prefix = "ctrl+t"
 
+# FIXME: Rex + herdr でpane移動キーが効かないので、2つ目のキーバインドを追加してみている
+focus_pane_left  = ["prefix+h", "prefix+left"]
+focus_pane_right = ["prefix+l", "prefix+right"]
+focus_pane_down  = ["prefix+j", "prefix+down"]
+focus_pane_up    = ["prefix+k", "prefix+up"]
+
 [theme]
 # "Herdr の UI 色をホストターミナルの ANSI パレットに従わせたいときは terminal を使ってください"
 name = "terminal"
