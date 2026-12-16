@@ -1,6 +1,6 @@
 ---
 name: issue-performer
-description: GitHub Issue番号・Issue URLまたはLinear URLを起点に、要件理解、計画提示、実装、検証、指定時のcommit・push・PR作成と1回限りのPRレビュー・初回CIフォロー・Ready化まで行う。`--worktree` 指定時は、現在のworktreeが別件の作業中でも、Issueに対応する既存worktreeを探すか新規作成して切り替えてから作業する。Issue単体の実装依頼に使用する。親Issueのsub-issueや複数Issueを並行・監督付きで進める場合はissue-conductorを使う。
+description: GitHub Issue番号・Issue URLまたはLinear URLを起点に、要件理解、計画提示、実装、検証、指定時のcommit・push・PR作成と、1回限りのPRレビュー・初回CIフォロー・Ready化、または `--commit-push-pr-watch` によるCI失敗・レビューコメントの継続監視と自動修正まで行う。`--worktree` 指定時は、現在のworktreeが別件の作業中でも、Issueに対応する既存worktreeを探すか新規作成して切り替えてから作業する。Issue単体の実装依頼に使用する。親Issueのsub-issueや複数Issueを並行・監督付きで進める場合はissue-conductorを使う。
 ---
 
 # Issue Performer
@@ -10,7 +10,7 @@ Issueを実装要件の起点として、日本語で計画・実装・検証・
 ## 引数
 
 ```text
-[Issue参照先] [--commit | --commit-push | --commit-push-pr | --commit-push-pr-follow-once] [--auto] [--wip] [--worktree] [--guidelines <パス[,パス...]>]
+[Issue参照先] [--commit | --commit-push | --commit-push-pr | --commit-push-pr-follow-once | --commit-push-pr-watch [<間隔>][,<最大監視回数>]] [--auto] [--wip] [--worktree] [--guidelines <パス[,パス...]>]
 ```
 
 Issue参照先は1件指定する。受け付ける形式はGitHub Issue番号（`#123`）、GitHub Issue URL、Linear Issue URL。
@@ -22,10 +22,13 @@ Issue参照先は1件指定する。受け付ける形式はGitHub Issue番号�
 | `--commit-push` | commit後にpush |
 | `--commit-push-pr` | commit・push後にDraft PRを作成し、起点がGitHub IssueならそのDevelopment欄にPRをリンク |
 | `--commit-push-pr-follow-once` | `--commit-push-pr`の処理後、新規PRの静的レビューと初回CIの確認を1回行い、失敗があれば対象を1件選んで修正・commit・pushする。その後、DraftならReady for reviewに変更 |
+| `--commit-push-pr-watch [<間隔>][,<最大監視回数>]` | `--commit-push-pr`の処理後、新規PRの静的レビューを投稿してReady for reviewに変更し、pr-fixerでCI失敗と新規レビューコメントを継続監視する。検出したものを1件ずつ修正・commit・pushし、コメントには返信する。値の書式と既定値（2分間隔で最大5回）はpr-fixerの`--watch`と同じ |
 | `--auto` | 計画を提示したうえで承認待ちを省略。後処理は暗黙に有効化しない |
 | `--wip` | 実装の大枠を作り、Lintと必要なビルドだけを実行。本スキルからテストコマンドを直接実行しない |
 
-`--auto`と`--wip`は各後処理オプションと併用できる。後処理オプションが複数指定された場合は、包含関係に従って最も広いものを採用し、その処理範囲を伝える。未知のオプションや対象を特定できない入力は、実装前に訂正を求める。
+`--auto`と`--wip`は各後処理オプションと併用できる。後処理オプションが複数指定された場合は、包含関係に従って最も広いものを採用し、その処理範囲を伝える。`--commit-push-pr-watch` は `--commit-push-pr-follow-once` を含む最も広い後処理として扱う。未知のオプションや対象を特定できない入力は、実装前に訂正を求める。
+
+`--commit-push-pr-watch` の直後のトークンは、`-` で始まらず、Issue参照（`#123` やURL）でもない場合だけ値とみなす。値を指定した場合は、Issueの調査より前に、本スキルのディレクトリを基準とした `bash ../pr-fixer/scripts/watch_pr_events.bash validate --watch {値}` で書式を確認する。終了コード2なら、そのメッセージを示して訂正を求める。実装とPR作成を終えてから値の誤りに気づくのを避けるためである。
 
 `--guidelines` はカンマ区切りのローカルファイルパスを受け取る。各パスの前後の空白を除き、相対パスは呼び出し時のカレントディレクトリを基準に解決する。
 指定時は作業の冒頭ですべての指定ファイルを読み、Issueの調査・計画・実装・検証と指定された後処理に適用する。操作の許可はユーザーの依頼と既存オプションに従う。
@@ -112,11 +115,11 @@ Issueの目的と受け入れ条件、変更箇所、実装手順、検証方法
 
 ### Push
 
-`--commit-push`、`--commit-push-pr`または`--commit-push-pr-follow-once`指定時は、remote・追跡先・送信するコミット範囲を確認して通常のpushを行う。無関係な未pushコミットを含む場合は、分離するか送信範囲を確認する。送信先を確定できない場合や既定ブランチへ直接pushする必要がある場合は、その操作を確認する。force pushや別remoteへの変更で失敗を回避しない。
+`--commit-push`、`--commit-push-pr`、`--commit-push-pr-follow-once`または`--commit-push-pr-watch`指定時は、remote・追跡先・送信するコミット範囲を確認して通常のpushを行う。無関係な未pushコミットを含む場合は、分離するか送信範囲を確認する。送信先を確定できない場合や既定ブランチへ直接pushする必要がある場合は、その操作を確認する。force pushや別remoteへの変更で失敗を回避しない。
 
 ### PR作成
 
-`--commit-push-pr`または`--commit-push-pr-follow-once`指定時は[pr-creator](../pr-creator/SKILL.md)を`--draft`付きで使い、最終差分・検証結果・Issue URLを含む本文とタイトルを準備してGitHub PRをDraftで作成する。Linear URLの場合もPRは対象コードのGitHubリポジトリに作成する。PR作成・pushの許可は取得済みとして引き継ぎ、確定した送信先と内容を提示して続行する。
+`--commit-push-pr`、`--commit-push-pr-follow-once`または`--commit-push-pr-watch`指定時は[pr-creator](../pr-creator/SKILL.md)を`--draft`付きで使い、最終差分・検証結果・Issue URLを含む本文とタイトルを準備してGitHub PRをDraftで作成する。Linear URLの場合もPRは対象コードのGitHubリポジトリに作成する。PR作成・pushの許可は取得済みとして引き継ぎ、確定した送信先と内容を提示して続行する。
 
 `--wip`との併用時は、pr-creatorへPRタイトルの先頭に`[WIP] `を付ける形式指定も渡す。タイトルに同じprefixを重複させず、作成後にタイトルを確認する。
 
@@ -176,7 +179,20 @@ Issue・PR本文のチェックリストは、読み手が「何が終わり、�
 
 レビュー、CI待機、pr-fixer、Ready化の各結果を区別して保持する。通信エラーや権限不足では成功済みの工程を取り消さず、1回限りの処理を重複実行しない。
 
-push系オプションでの「チェックリストの同期」と、`--commit-push-pr-follow-once`でpr-fixerに委ねるPR本文更新・Issue本文同期・必要なdecision historyコメントは、この後処理に含む。それ以外のIssue本文の編集、Issueへのコメント、状態変更・close、既存PRの説明更新、merge、デプロイはこれらのオプションに含めない。
+### PR作成後の継続監視
+
+`--commit-push-pr-watch`指定時だけ、新規Draft PRの作成と、起点がGitHub Issueの場合のDevelopment欄へのリンクが成功した後に実行する。作成前からOpen PRがあり新規PRを作成しなかった場合は実行しない。このオプションは、以下のReview投稿、Ready for reviewへの変更、監視中のpr-fixerによるcommit・push・PR本文更新・Issue本文同期・decision historyコメント・PRコメントへの返信を許可する。
+
+Issue番号は解決済みのIssue URLへ変換し、GitHub Issue URLまたはLinear Issue URLを `issue_url` として以後の呼び出しに使う。
+
+1. [pr-reviewer](../pr-reviewer/SKILL.md)を `$pr-reviewer "$pr_url" --output pr-thread-summary --issue "$issue_url"` で1回呼び出す。投稿の成否が不明な場合を含めて再呼び出ししない。失敗しても次へ進む。このReviewはgh認証ユーザーとして投稿され、pr-fixerの監視は自己ループを防ぐため自分の投稿を検出しない。そのため指摘は自動修正されず、人間のレビュアーの判断材料として残る。
+2. `gh pr view "$pr_url" --json isDraft --jq '.isDraft'` でDraft状態を確認する。`true`なら `gh pr ready "$pr_url"` でReady for reviewに変更し、再取得した `isDraft` が `false` であることを確認する。監視より先に行うのは、Draftのままでは多くのレビュー依頼やレビューbotが動かず、監視中のレビューコメントやapproveによる停止がほとんど起こらないためである。失敗しても監視は始め、結果を報告する。
+3. [pr-fixer](../pr-fixer/SKILL.md)を `$pr-fixer "$pr_url" --watch-include-existing [{値}] --commit-push-reply --issue "$issue_url"` で呼び出す。値は指定された場合だけ渡す。`--guidelines`指定時は、解決済み絶対パスを元の順序で追加する。`--worktree` は渡さず、現在の作業場所で実行する。`--watch` ではなく `--watch-include-existing` を使うのは、pushから監視開始までの間に失敗したCIや付いたコメントを、監視開始前の既存分として取りこぼさないためである。
+4. 停止条件、要判断のイベント、未完了・未検証の扱いはpr-fixerに従う。既定値（最長約10分）ではCIが完了しないことがあり、その場合は最後のpushに対するCIの結果を未確認として扱う。監視が終わった後に、監視の再開や追加のpr-fixer呼び出しは行わない。
+
+Review投稿、Ready化、監視の各結果を区別して保持する。通信エラーや権限不足では成功済みの工程を取り消さず、Review投稿とReady化を重複実行しない。
+
+push系オプションでの「チェックリストの同期」と、`--commit-push-pr-follow-once`・`--commit-push-pr-watch`でpr-fixerに委ねるPR本文更新・Issue本文同期・必要なdecision historyコメント、および`--commit-push-pr-watch`で委ねるPRコメントへの返信は、この後処理に含む。それ以外のIssue本文の編集、Issueへのコメント、状態変更・close、既存PRの説明更新、merge、デプロイはこれらのオプションに含めない。
 
 commit・push・PR作成・Issueリンクが失敗した場合は、成功済み工程を保持して原因を確認する。既存の権限と依頼範囲内で修復できる入力・パス等の不備は修正し、失敗した工程から再開する。権限拡張や送信先の変更など新たな判断が必要な場合は、該当工程を保留して原因・成功済み工程・残作業を報告する。通信エラーで成否不明なら、commit履歴・remote・既存PRを照合し、重複実行を避けて再試行を判断する。
 
@@ -189,6 +205,7 @@ commit・push・PR作成・Issueリンクが失敗した場合は、成功済み
 - 実行した検証の結果、未実施・未確認の検証と理由
 - commit SHA、push先、PR URL、対象のGitHub Issueへのリンク確認結果など、指定された後処理の成否
 - `--commit-push-pr-follow-once`指定時は、Review投稿結果、監視したhead SHA、checkの結果、選択した失敗URL、pr-fixerによるcommit・pushの結果、未処理の失敗やタイムアウト、Draft状態の確認とReady化の結果
+- `--commit-push-pr-watch`指定時は、Review投稿結果、Draft状態の確認とReady化の結果、pr-fixerの監視結果（停止理由、監視回数、最終head SHA、処理したイベントと各結果、要判断、未完了・未検証）
 - 残作業、ブロッカー、スコープ外の発見があればその要点
 
 実装、検証、後処理の完了状況を区別する。`--wip`指定時は完成と報告せず、実装済みの大枠、意図的な未実装部分、直接実行しなかったテスト、hook・CIで自動実行された検証、次に必要な作業を明記する。

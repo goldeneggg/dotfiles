@@ -2,15 +2,19 @@
 # watch_pr_events.bash — PRの新規CI失敗・レビューコメントをポーリングで検出する
 #
 # 使い方:
-#   watch_pr_events.bash init --repo OWNER/REPO --pr NUMBER --state-dir DIR [--watch SPEC]
+#   watch_pr_events.bash init --repo OWNER/REPO --pr NUMBER --state-dir DIR [--watch SPEC] [--include-existing]
 #   watch_pr_events.bash wait --state-dir DIR
+#   watch_pr_events.bash validate [--watch SPEC]
 #
 # SPEC: [<間隔>][,<最大監視回数>]。例: 1m,3 / 30s / ,10 / 空文字
 #   間隔は <正の整数>s または <正の整数>m（10秒以上）。省略時は 2m。
 #   最大監視回数は正の整数。省略時は 5。
 #
 # init: 現時点のコメント・失敗check・approveを既知として記録し、監視の基準点にする。
+#   --include-existing 指定時は、approve以外の既存イベントを新規イベントとして出力してから記録する。
 # wait: 間隔ごとにPRを確認し、新規イベントの検出または停止条件で終了する。
+# validate: SPECの書式だけを検証し、{"interval_seconds":N,"max_polls":M} を出力する。
+#   GitHub APIは呼ばない。PR作成前に値を確かめたい呼出し元のためにある。
 #   approveによる停止は、監視開始後のapproveがあり、現在のheadに未完了のCIがなく、
 #   その回に新規イベントがない場合に限る。approve後に完了したCIの失敗を見逃さないためである。
 #
@@ -34,7 +38,7 @@ readonly DEFAULT_MAX_POLLS=5
 readonly MIN_INTERVAL_SECONDS=10
 
 usage() {
-  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit "${EXIT_USAGE_ERROR}"
 }
 
@@ -197,14 +201,22 @@ run_init() {
   echo "${POLLS_DONE}" >"${STATE_DIR}/polls_done"
   # 開始前のapproveは停止条件に数えないため、approved_byは空で始める。
   : >"${STATE_DIR}/approved_by"
+  if [ "${INCLUDE_EXISTING}" = true ]; then
+    # 作成直後のPRなど、既存イベントもすべて監視の対象とする作業に由来する場合のため。
+    # approveは停止条件の基準点なので、従来どおり既知として扱う。
+    printf '%s\n' "${EVENTS}" | awk -F '\t' '$1 != "" && $1 !~ /^approval:/ { print $2 }'
+  fi
+  # 出力後に記録する。途中で中断されても未出力のイベントは失われない。
   if [ -n "${EVENTS}" ]; then
     printf '%s\n' "${EVENTS}" | cut -f1 >"${STATE_DIR}/seen"
   else
     : >"${STATE_DIR}/seen"
   fi
 
-  local known_events
-  known_events="$(grep -cv '^approval:' "${STATE_DIR}/seen" || true)"
+  local known_events=0
+  if [ "${INCLUDE_EXISTING}" = false ]; then
+    known_events="$(grep -cv '^approval:' "${STATE_DIR}/seen" || true)"
+  fi
   print_status 'null' '[]' ",\"known_events\":${known_events},\"self_login\":\"${SELF_LOGIN}\""
 }
 
@@ -284,6 +296,7 @@ main() {
   REPO=""
   PR_NUMBER=""
   STATE_DIR=""
+  INCLUDE_EXISTING=false
   local watch_spec=""
   local has_watch_spec=false
   while [ $# -gt 0 ]; do
@@ -292,24 +305,34 @@ main() {
       --pr) PR_NUMBER="${2:-}"; shift 2 || usage ;;
       --state-dir) STATE_DIR="${2:-}"; shift 2 || usage ;;
       --watch) watch_spec="${2-}"; has_watch_spec=true; shift 2 || usage ;;
+      --include-existing) INCLUDE_EXISTING=true; shift ;;
       *) fail_usage "未定義の引数です: $1" ;;
     esac
   done
-  [ -n "${STATE_DIR}" ] || fail_usage "--state-dir を指定してください"
 
   case "${command}" in
     init)
+      [ -n "${STATE_DIR}" ] || fail_usage "--state-dir を指定してください"
       [[ "${REPO}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail_usage "--repo は OWNER/REPO 形式で指定してください"
       [[ "${PR_NUMBER}" =~ ^[1-9][0-9]*$ ]] || fail_usage "--pr はPR番号（正の整数）で指定してください"
       # 外部APIを呼ぶ前に入力エラーを確定させる。
       parse_watch_spec "${watch_spec}"
       ;;
     wait)
-      if [ -n "${REPO}${PR_NUMBER}" ] || [ "${has_watch_spec}" = true ]; then
-        fail_usage "wait では --state-dir だけを指定してください。PRと監視設定は init で記録した値を使います"
+      [ -n "${STATE_DIR}" ] || fail_usage "--state-dir を指定してください"
+      if [ -n "${REPO}${PR_NUMBER}" ] || [ "${has_watch_spec}" = true ] || [ "${INCLUDE_EXISTING}" = true ]; then
+        fail_usage "wait では --state-dir だけを指定してください。PR・監視設定・既存イベントの扱いは init で決まります"
       fi
       ;;
-    *) fail_usage "未定義のコマンドです: ${command}（init または wait）" ;;
+    validate)
+      if [ -n "${REPO}${PR_NUMBER}${STATE_DIR}" ] || [ "${INCLUDE_EXISTING}" = true ]; then
+        fail_usage "validate では --watch だけを指定してください"
+      fi
+      parse_watch_spec "${watch_spec}"
+      printf '{"interval_seconds":%s,"max_polls":%s}\n' "${INTERVAL_SECONDS}" "${MAX_POLLS}"
+      return 0
+      ;;
+    *) fail_usage "未定義のコマンドです: ${command}（init、wait または validate）" ;;
   esac
 
   GH_STDERR_FILE="$(mktemp)"

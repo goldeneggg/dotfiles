@@ -4,6 +4,8 @@
 
 1件ずつ処理するのは、単一指摘を独立に検証して最小修正する本スキルの原則を監視中も保つためである。
 
+`--watch-include-existing` も同じ手順で監視する。違いは、手順1で `init` に `--include-existing` を渡し、監視開始時点の既存イベントも処理する点だけである。
+
 ## 入力の条件
 
 Phase 1の入力解析で次を確認する。満たさない場合は、監視を始める前に入力エラーとして訂正を求める。
@@ -20,7 +22,7 @@ Phase 1の入力解析で次を確認する。満たさない場合は、監視�
 
 ## 検出するイベント
 
-検出は `scripts/watch_pr_events.bash` で行う。このスクリプトは、監視開始時点で存在するコメント、失敗check、approveを既知として記録し、その後に現れたものだけを報告する。開始前からある失敗や未対応コメントは「変化」ではないため対象外とし、開始報告でその件数を示す。個別に直したい場合は、そのURLを指定した通常の呼出しを案内する。
+検出は `scripts/watch_pr_events.bash` で行う。このスクリプトは、監視開始時点で存在するコメント、失敗check、approveを既知として記録し、その後に現れたものだけを報告する。開始前からある失敗や未対応コメントは「変化」ではないため対象外とし、開始報告でその件数を示す。個別に直したい場合は、そのURLを指定した通常の呼出しを案内する。`--include-existing` を渡した場合は、開始時点の既存イベント（approveを除く）も `init` が新規イベントとして出力する。
 
 | kind | 内容 | 処理時の位置引数 |
 |---|---|---|
@@ -38,7 +40,7 @@ approveがあっても、現在のheadに未完了のCI（`completed` でないc
 
 ## スクリプトの出力
 
-`init` と `wait` は、新規イベントを1行1件のJSONで出力し、最終行に必ず次の `status` 行を出力する。
+`init` と `wait` は、新規イベントを1行1件のJSONで出力し、最終行に必ず次の `status` 行を出力する。`init` がイベントを出力するのは `--include-existing` を渡した場合だけである。
 
 ```json
 {"kind":"status","pr_state":"OPEN","head_sha":"...","polls_done":2,"max_polls":3,"interval_seconds":60,"stop_reason":null,"approved_by":[],"pending_checks":0}
@@ -69,11 +71,14 @@ approveがあっても、現在のheadに未完了のCI（`completed` でないc
 
    ```bash
    bash <skill-dir>/scripts/watch_pr_events.bash init \
-     --repo {owner}/{repo} --pr {PR} --state-dir {state_dir} [--watch {--watchの値}]
+     --repo {owner}/{repo} --pr {PR} --state-dir {state_dir} [--watch {--watchの値}] [--include-existing]
    ```
+
+   `--include-existing` は `--watch-include-existing` 指定時だけ渡す。
 
 4. `stop_reason` が `"pr_not_open"` なら、監視を始めずに終了する。
 5. 対象PR、head SHA、間隔、最大監視回数、既知として除外した件数（`known_events`）、停止条件をユーザーへ短く報告する。
+6. `init` がイベントを出力した場合は、手順3・4で処理してから手順2へ進む。
 
 ### 2. 変化を待つ
 

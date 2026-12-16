@@ -12,14 +12,14 @@ description: sub-issueを持つ親Issue（GitHub・Linear）または複数のIs
 ## 引数
 
 ```text
-<親Issue参照 | Issue参照 [Issue参照...]> [--commit | --commit-push | --commit-push-pr | --commit-push-pr-follow-once] [--auto] [--wip] [--guidelines <パス[,パス...]>]
+<親Issue参照 | Issue参照 [Issue参照...]> [--commit | --commit-push | --commit-push-pr | --commit-push-pr-follow-once | --commit-push-pr-watch [<間隔>][,<最大監視回数>]] [--auto] [--wip] [--guidelines <パス[,パス...]>]
 ```
 
 Issue参照の形式はissue-performerと同じく、GitHub Issue番号（`#123`）、GitHub Issue URL、Linear Issue URLとする。1件だけ渡され、それがsub-issueを持たない場合は監督の対象がないため、issue-performerの利用を案内して止める。
 
 | オプション | 扱い |
 |---|---|
-| 後処理オプション（`--commit` 〜 `--commit-push-pr-follow-once`） | 全memberのissue-performerへそのまま渡す。意味と包含関係はissue-performerに従う |
+| 後処理オプション（`--commit` 〜 `--commit-push-pr-watch`） | `--commit-push-pr-watch` の値を含め、全memberのissue-performerへそのまま渡す。意味、包含関係、値の解釈はissue-performerに従う。値は起動コマンドを提示する前にissue-performerと同じ方法で検証する |
 | `--auto` | conductorの実行計画を提示したうえで、承認待ちを省略してmemberの起動コマンドを提示する。memberの確認事項は省略しない |
 | `--wip` | 全memberへそのまま渡す |
 | `--guidelines` | 相対パスを呼び出し時のカレントディレクトリ基準で絶対パスへ解決し、元の順序で全memberへ渡す。conductor自身も冒頭で読み、計画に適用する |

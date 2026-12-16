@@ -11,14 +11,14 @@ description: 指定したGitHub PRの単一レビューコメントまたはCI�
 
 ```text
 $pr-fixer <PRレビューコメントURL or PRのCI失敗URL> [--commit | --commit-push | --commit-push-reply] [--auto] [--request-review] [--worktree] [--issue <Issue URL | ファイルパス>] [--guidelines <パス[,パス...]>]
-$pr-fixer <PR URL> --watch [<間隔>][,<最大監視回数>] (--commit-push | --commit-push-reply) [--request-review] [--worktree] [--issue <Issue URL | ファイルパス>] [--guidelines <パス[,パス...]>]
+$pr-fixer <PR URL> (--watch | --watch-include-existing) [<間隔>][,<最大監視回数>] (--commit-push | --commit-push-reply) [--request-review] [--worktree] [--issue <Issue URL | ファイルパス>] [--guidelines <パス[,パス...]>]
 ```
 
 位置引数は1つだけ必須とする。
 
 - `<PRレビューコメントURL>`: PR上の `discussion_r...`、`issuecomment-...`、`pullrequestreview-...` のいずれかを含むURL
 - `<PRのCI失敗URL>`: GitHub Actionsのrun/job URL、または失敗checkを一意に特定できるPR checks URL
-- `<PR URL>`: `--watch` 指定時だけ使う `https://github.com/{owner}/{repo}/pull/{PR}` 形式のURL
+- `<PR URL>`: `--watch` または `--watch-include-existing` 指定時だけ使う `https://github.com/{owner}/{repo}/pull/{PR}` 形式のURL
 
 PRトップURLだけでコメントまたは失敗checkを一意に特定できない場合は、候補を提示して選択を求める。URLと現在のリポジトリが異なる場合は、対象を推測しない。
 
@@ -43,9 +43,10 @@ PRトップURLだけでコメントまたは失敗checkを一意に特定でき�
   - `--watch` 直後のトークンは、`-` で始まらずURLでもない場合だけ値とみなす。
   - `--auto` を暗黙に有効化し、`--commit-push` または `--commit-push-reply` を必須とする。
   - 指定時は `references/watch-mode.md` を読み、その手順で監視する。
+- `--watch-include-existing [<間隔>][,<最大監視回数>]`: `--watch` と同じ監視に加え、監視開始時点で既にある現在headのCI失敗とコメント・reviewも処理対象にする。作成直後のPRのように、既存のイベントもすべて今回の作業に由来する場合に使う。PRの作成から監視開始までの間に失敗したCIを取りこぼさないためである。本スキルと `references/watch-mode.md` の `--watch` に関する規則（値の書式と既定値、直後トークンの解釈、`--auto` の暗黙有効化、push系オプションの必須、入力エラー、停止条件）は、このオプションにも適用する。
 - `--worktree`: 現在のworktreeとブランチが別件の作業中でも、それに触れずPR headのworktreeで作業する。Phase 1で「worktreeの選択」を行い、以降の調査・修正・検証・後処理をそのworktreeで行う。このオプションは、worktreeとローカルブランチの作成、新規worktreeでのPR headのcheckout、`.git/info/exclude` への `.claude/worktrees/` の追記、および作業場所の切替を許可する。`--issue` と `--guidelines` の相対パスは切替前に解決する。
 
-`--commit-push-reply` と他のcommit系オプションが併記された場合は `--commit-push-reply` として扱う。`--commit-push-reply` をCI失敗URLと併用した場合、および `--request-review` を `--commit-push-reply` なしで指定した場合は、外部操作を行わず入力エラーとして扱う。`--watch` では、PR URL以外の位置引数、間隔・最大監視回数の形式不正、10秒未満の間隔、`--commit-push` と `--commit-push-reply` の未指定を入力エラーとする。`--commit-push-reply` は、監視中に検出したレビューコメントにだけ返信として適用する。commit系オプション未指定の場合は、Phase 8で対象ファイルのステージングとコミットログファイルの出力まで行う。
+`--commit-push-reply` と他のcommit系オプションが併記された場合は `--commit-push-reply` として扱う。`--commit-push-reply` をCI失敗URLと併用した場合、および `--request-review` を `--commit-push-reply` なしで指定した場合は、外部操作を行わず入力エラーとして扱う。`--watch` では、PR URL以外の位置引数、間隔・最大監視回数の形式不正、10秒未満の間隔、`--commit-push` と `--commit-push-reply` の未指定、`--watch-include-existing` との併記を入力エラーとする。併記を受け付けないのは、値が食い違う場合に片方を黙って捨てないためである。`--commit-push-reply` は、監視中に検出したレビューコメントにだけ返信として適用する。commit系オプション未指定の場合は、Phase 8で対象ファイルのステージングとコミットログファイルの出力まで行う。
 
 `--auto` の有無にかかわらず、対象や重要な仕様が確定できない場合、権限が不足する場合、既存のユーザー変更と重なる場合、依頼範囲の拡張や未承認の破壊的操作が必要な場合は、その判断に必要な情報を示して確認する。
 
@@ -88,14 +89,14 @@ PRトップURLだけでコメントまたは失敗checkを一意に特定でき�
 - オプションに応じたcommit・pushとpush後のPR本文更新、指定コメントへの返信、条件付きreview request
 - `--issue` 指定時の、fix内容に合わせたIssue本文の同期と、必要な場合だけのdecision historyコメント投稿
 - PR本文と `--issue` 指定Issue本文のチェックリストのうち、今回のfixと検証で状態が決まる項目の同期
-- `--watch` 指定時の、監視開始後に発生したCI失敗・レビューコメントの定期検出と、1件ずつの上記処理
+- `--watch` 指定時の、監視開始後に発生したCI失敗・レビューコメント（`--watch-include-existing` では監視開始時点の既存分を含む）の定期検出と、1件ずつの上記処理
 
 ### 含まないもの
 
 - `--issue` で指定されたIssueと理解に必要な参照資料を除く、タスク文書・進捗正本・受け入れ条件の読込と、これらの文書の更新
 - 「Issue本文の同期」「チェックリストの同期」の範囲を超えるIssueの操作（今回のfixと無関係な記述の整理、状態変更・close、label等のメタデータ変更）
 - PR全体の新規レビューや、指定URL（`--watch` では検出したイベントのURL）以外のレビュー指摘・CI失敗の便乗修正
-- `--watch` での、監視開始前から存在するCI失敗・コメントの処理
+- `--watch` での、監視開始前から存在するCI失敗・コメントの処理（`--watch-include-existing` 指定時を除く）
 - conversationのresolve、workflowの再実行、approve、merge、close、rebase、force push
 - 指定問題と無関係なリファクタリングやフォールバック追加
 
@@ -364,7 +365,7 @@ commit・push・PR本文更新・Issue本文の同期・返信・review request�
 | review request失敗 | 返信済みの状態を保持し、エラーと手動で依頼する対象ユーザーを報告する |
 | diffが想定より大きい | 原因仮説と依頼範囲を見直す。範囲の拡張が必要な場合と、`--auto` 未指定で500行を超える場合は、続行前に承認を得る |
 | ローカル検証失敗 | commit・pushせず、原因調査へ戻る |
-| `--watch` の入力不正（PR URL以外、間隔・最大監視回数の形式不正、10秒未満の間隔、push系オプションなし） | 監視を始めず、正しい指定形式を案内する |
+| `--watch` の入力不正（PR URL以外、間隔・最大監視回数の形式不正、10秒未満の間隔、push系オプションなし、`--watch-include-existing` との併記） | 監視を始めず、正しい指定形式を案内する |
 | `--watch` 中のイベントが要判断 | 修正せず記録し、監視を続ける。判断材料は最終報告にまとめる |
 | `--watch` 中の停止条件（HEAD不一致、未完了の変更、外部操作の失敗など） | 監視を停止し、`references/watch-mode.md` の最終報告形式で報告する |
 
