@@ -43,7 +43,7 @@ PRトップURLだけでコメントまたは失敗checkを一意に特定でき�
   - `--watch` 直後のトークンは、`-` で始まらずURLでもない場合だけ値とみなす。
   - `--auto` を暗黙に有効化し、`--commit-push` または `--commit-push-reply` を必須とする。
   - 指定時は `references/watch-mode.md` を読み、その手順で監視する。
-- `--worktree`: 現在のworktreeとブランチが別件の作業中でも、それに触れずPR headのworktreeで作業する。Phase 1で「worktreeの選択」を行い、以降の調査・修正・検証・後処理をそのworktreeで行う。このオプションは、worktreeとローカルブランチの作成、新規worktreeでのPR headのcheckout、および作業場所の切替を許可する。`--issue` と `--guidelines` の相対パスは切替前に解決する。
+- `--worktree`: 現在のworktreeとブランチが別件の作業中でも、それに触れずPR headのworktreeで作業する。Phase 1で「worktreeの選択」を行い、以降の調査・修正・検証・後処理をそのworktreeで行う。このオプションは、worktreeとローカルブランチの作成、新規worktreeでのPR headのcheckout、`.git/info/exclude` への `.claude/worktrees/` の追記、および作業場所の切替を許可する。`--issue` と `--guidelines` の相対パスは切替前に解決する。
 
 `--commit-push-reply` と他のcommit系オプションが併記された場合は `--commit-push-reply` として扱う。`--commit-push-reply` をCI失敗URLと併用した場合、および `--request-review` を `--commit-push-reply` なしで指定した場合は、外部操作を行わず入力エラーとして扱う。`--watch` では、PR URL以外の位置引数、間隔・最大監視回数の形式不正、10秒未満の間隔、`--commit-push` と `--commit-push-reply` の未指定を入力エラーとする。`--commit-push-reply` は、監視中に検出したレビューコメントにだけ返信として適用する。commit系オプション未指定の場合は、Phase 8で対象ファイルのステージングとコミットログファイルの出力まで行う。
 
@@ -72,8 +72,9 @@ PRトップURLだけでコメントまたは失敗checkを一意に特定でき�
    - 現在のworktreeが対応していれば、切り替えずに使う。
    - 対応するworktreeが1件あれば、そこへ切り替える。複数あれば、各候補のパス・ブランチ・HEAD・未コミット変更の有無を示して選択を求める。
    - なければ `gh pr checkout {PR} --repo {owner}/{repo} --worktree {path}` で作成する。forkのPRを含め、head branchの取得と上流の設定を `gh` に任せるためである。失敗した場合は、エラーと作成済みのworktree・ブランチの有無を示して確認する。
-3. 新規作成するworktreeのパスは、メイン以外の既存worktreeがあればそれと同じ親ディレクトリ、なければメインworktreeの親ディレクトリにある `{リポジトリ名}.worktrees/{headRefNameの/を-に置換}` とする。既存のパスと衝突する場合は作成せずに確認する。
-4. 作業場所を切り替える。セッションの作業ディレクトリを移す手段があれば使う（Claude Codeでは `EnterWorktree` の `path` 指定）。使えない場合は、以降のコマンド・ファイル操作・サブエージェントへの依頼を切替先の絶対パス基準で行う。開始時のworktreeでは編集・ステージ・checkoutを行わない。
+3. 新規作成するworktreeのパスは、メインworktree直下の `.claude/worktrees/{headRefNameの/を-に置換}` とする。Claude Codeの `EnterWorktree` は `.claude/worktrees/` 配下なら承認なしで切り替えられるが、それ以外のパスでは毎回手動承認を求めるためである。既存のパスと衝突する場合は作成せずに確認する。
+   - 作成前に `git check-ignore -q .claude/worktrees/{headRefNameの/を-に置換}` で無視されているかを確認し、無視されていなければ `$(git rev-parse --git-common-dir)/info/exclude` に `.claude/worktrees/` を1行追記する。メインworktreeの `git status` に未追跡として現れないようにしつつ、リポジトリの `.gitignore` は変えないためである。`info/exclude` は全worktreeで共有されるため、追記はリポジトリごとに1回で済む。
+4. 作業場所を切り替える。セッションの作業ディレクトリを移す手段があれば使う（Claude Codeでは `EnterWorktree` の `path` 指定）。切替先が `.claude/worktrees/` 外にある既存worktreeの場合は承認を求められるが、作り直さずそのまま使う。使えない場合は、以降のコマンド・ファイル操作・サブエージェントへの依頼を切替先の絶対パス基準で行う。開始時のworktreeでは編集・ステージ・checkoutを行わない。
 5. 切替先のHEADをPR headと照合する。一致しない場合は、未コミット変更がなくfast-forwardできるときだけ `git pull --ff-only` で追従する。ローカルに未pushのcommitがある、または履歴が分岐している場合は、Phase 1の6と同じく編集せずに確認する。未コミット変更はエラーハンドリングの「dirty working tree」と同じ規則で扱う。
 6. 新規worktreeには依存パッケージや `.env` などの未追跡ファイルがない。検証に必要な依存はリポジトリ所定の手順で導入し、秘密情報を含むファイルは複製せず、不足として報告する。作成したworktreeは作業後も削除しない。
 

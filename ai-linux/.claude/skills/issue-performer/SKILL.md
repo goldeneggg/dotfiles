@@ -31,7 +31,7 @@ Issue参照先は1件指定する。受け付ける形式はGitHub Issue番号�
 指定時は作業の冒頭ですべての指定ファイルを読み、Issueの調査・計画・実装・検証と指定された後処理に適用する。操作の許可はユーザーの依頼と既存オプションに従う。
 空のパス、読込失敗、解消できない指示の競合があれば、該当箇所と理由を示し、影響する作業を進める前にユーザーに確認する。
 
-`--worktree` は、現在のworktreeとブランチが別件の作業中でも、それに触れずIssue専用のworktreeで作業するための指定である。Issueと対象リポジトリを確定した直後に「worktreeの選択」を行い、以降の調査・実装・検証・後処理をそのworktreeで行う。このオプションは、worktreeとブランチのローカル作成、および作業場所の切替を許可する。`--guidelines` の相対パスは切替前に解決する。
+`--worktree` は、現在のworktreeとブランチが別件の作業中でも、それに触れずIssue専用のworktreeで作業するための指定である。Issueと対象リポジトリを確定した直後に「worktreeの選択」を行い、以降の調査・実装・検証・後処理をそのworktreeで行う。このオプションは、worktreeとブランチのローカル作成、`.git/info/exclude` への `.claude/worktrees/` の追記、および作業場所の切替を許可する。`--guidelines` の相対パスは切替前に解決する。
 
 ## 1. Issueとリポジトリの理解
 
@@ -54,8 +54,9 @@ Issue参照先は1件指定する。受け付ける形式はGitHub Issue番号�
    - 候補が複数あれば、各候補のパス・ブランチ・最新commit・未コミット変更の有無を示して選択を求める。`--auto` でも推測で選ばない。
    - worktreeはないが関連するローカルブランチがあれば、`git worktree add {path} {branch}` で作成する。
    - 関連ブランチがなければ、リモートの既定ブランチをfetchし、`git worktree add --no-track -b {branch} {path} {remote}/{default_branch}` で作成する。`--no-track` は、既定ブランチを上流としたままpushして既定ブランチへ送る事故を避けるためである。ブランチ名はリポジトリの命名規約に従い、規約がなければIssue番号（LinearはIssueの `branchName`）を含める。次回の照合で同じworktreeを見つけられるようにするためである。
-3. 新規作成するworktreeのパスは、メイン以外の既存worktreeがあればそれと同じ親ディレクトリ、なければメインworktreeの親ディレクトリにある `{リポジトリ名}.worktrees/{ブランチ名の/を-に置換}` とする。既存のパスと衝突する場合は作成せずに確認する。
-4. 作業場所を切り替える。セッションの作業ディレクトリを移す手段があれば使う（Claude Codeでは `EnterWorktree` の `path` 指定）。使えない場合は、以降のコマンド・ファイル操作・サブエージェントへの依頼を切替先の絶対パス基準で行う。commiter・pr-creator・pr-fixerなどの別スキルも切替先で実行する。開始時のworktreeでは編集・ステージ・checkoutを行わない。
+3. 新規作成するworktreeのパスは、メインworktree直下の `.claude/worktrees/{ブランチ名の/を-に置換}` とする。Claude Codeの `EnterWorktree` は `.claude/worktrees/` 配下なら承認なしで切り替えられるが、それ以外のパスでは毎回手動承認を求めるためである。既存のパスと衝突する場合は作成せずに確認する。
+   - 作成前に `git check-ignore -q .claude/worktrees/{ブランチ名の/を-に置換}` で無視されているかを確認し、無視されていなければ `$(git rev-parse --git-common-dir)/info/exclude` に `.claude/worktrees/` を1行追記する。メインworktreeの `git status` に未追跡として現れないようにしつつ、リポジトリの `.gitignore` は変えないためである。`info/exclude` は全worktreeで共有されるため、追記はリポジトリごとに1回で済む。
+4. 作業場所を切り替える。セッションの作業ディレクトリを移す手段があれば使う（Claude Codeでは `EnterWorktree` の `path` 指定）。切替先が `.claude/worktrees/` 外にある既存worktreeの場合は承認を求められるが、作り直さずそのまま使う。使えない場合は、以降のコマンド・ファイル操作・サブエージェントへの依頼を切替先の絶対パス基準で行う。commiter・pr-creator・pr-fixerなどの別スキルも切替先で実行する。開始時のworktreeでは編集・ステージ・checkoutを行わない。
 5. 切替先の未コミット変更とステージ済み差分は、開始時の作業ツリー確認と同じ規則で扱う。新規worktreeには依存パッケージや `.env` などの未追跡ファイルがない。検証に必要な依存はリポジトリ所定の手順で導入し、秘密情報を含むファイルは複製せず、不足として報告する。
 6. 開始時と切替先のworktreeのパス、ブランチ、既存・新規の別、選んだ根拠を計画に含める。作成したworktreeは作業後も削除しない。
 
