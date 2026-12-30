@@ -7,10 +7,11 @@ description: GitHub PRまたはローカルブランチを静的レビューし�
 
 ## 入力
 
-`<PR URL | owner/repo PR番号 | ブランチ名> [--base branch] [--outline 概要 | --blind] [--output file,pr-comment,pr-thread,pr-thread-summary,pr-thread-summary-after] [--submit] [--rule files] [--issue <Issue URL | ファイルパス>] [--reviewer-num N]`
+`<PR URL | owner/repo PR番号 | ブランチ名> [--base branch] [--outline 概要 | --blind] [--output file,pr-comment,pr-thread,pr-thread-summary,pr-thread-summary-after] [--submit] [--rule files] [--issue <Issue URL | ファイルパス>] [--reviewer-num N] [--senior-support <role>]`
 
 baseは未指定ならmain。
 `--reviewer-num` はレビュワー数で、既定は1、指定できるのは1〜5の整数。範囲外や整数でない値は、対象を取得する前に入力エラーとして訂正を求める。2以上の場合は [複数レビュワーの手順](references/multi-reviewer.md) に従う。
+`--senior-support` は、指定した役職（`tech-lead`、`staff-engineer`、`principal-engineer`、`cto`）によるレビューを1回加える。指定時は対象を取得する前に [シニアレビューの共通手順](../tech-senior/references/senior-support.md) を読み、「シニアレビューを加える」に従う。設計判断の評価には変更目的が必要なため、`--blind` との併記は対象を取得する前に入力エラーとして訂正を求める。
 出力は既定でチャットのみ。`--output` の `file` はレポートの追加保存、`pr-comment` はレポート全文の投稿、`pr-thread` は指摘ごとのスレッド投稿、`pr-thread-summary` はスレッドと要約を含むReviewの提出を指定する。
 `pr-thread-summary-after` は、スレッドを先に提出し、取得できたスレッドURLを添えた要約を通常のPRコメントとして後から投稿する。
 PR向けの出力形式は一つ選べる。`file` はどの形式とも併用できる。
@@ -25,7 +26,7 @@ PR向けの出力形式は一つ選べる。`file` はどの形式とも併用�
 - 同じSHAの既存コードを読む方法（リポジトリとSHAによる参照、または固定したsnapshot）。
 
 固定対象を受け取った場合は、可変のPR・branchからdiffや既存コードを取り直さない。比較方式・端点・diffの対応を確認し、不足・不一致を黙って別の版で補わない。
-結果とともに、使用したリポジトリ・比較端点・比較方式・diffのdigestを呼出し元へ返す。固定対象による委譲では再委譲せず、`--output`・`--submit`・`--reviewer-num` を受け取らず、結果の返却だけを行う。
+結果とともに、使用したリポジトリ・比較端点・比較方式・diffのdigestを呼出し元へ返す。固定対象による委譲では再委譲せず、`--output`・`--submit`・`--reviewer-num`・`--senior-support` を受け取らず、結果の返却だけを行う。
 
 ## Issueコンテキスト
 
@@ -46,7 +47,7 @@ GitHubへの投稿・提出は、明示されたPR向けの出力形式または
 blindではPRタイトル・本文・コミットメッセージ・Issue・ラベル・作成者・既存のレビューコメントを取得しない。
 ブランチ名から目的を推測しない。
 diff、既存コード、公開規約、明示rule、必要な公式仕様だけを使う。
-`--outline`、`--issue`、`--submit` とは併用しない。
+`--outline`、`--issue`、`--submit`、`--senior-support` とは併用しない。
 途中で目的情報を取得して補完しない。
 
 ## 調査
@@ -78,6 +79,15 @@ diff、既存コード、公開規約、明示rule、必要な公式仕様だけ
 - 子には担当範囲と問い、同一の固定入力（リポジトリ、比較端点の完全なSHA、比較方式、固定diffとdigest、対象版の参照方法）、適用規約・明示rule、静的レビューの制約を渡す。担当範囲に対して5観点を適用し、必要なdiff外の呼び出し元や契約も対象版で確認させる。使用した固定入力の識別情報、確認範囲、`path:line` 等を添えた指摘候補、未確認事項を要約で受け取る。子には編集・テスト・環境変更・保存・投稿を任せない。
 - blindでは禁止情報を取得・共有させず、禁止情報を含む文脈も引き継がせない。分離できなければ親が直接調べる。
 - 親は依頼した調査が終わるのを待ち、比較端点・方式・digestを照合する。失敗・部分結果を確認済みとみなさず、重複・矛盾を整理して、結論を左右する根拠を原典で確認する。担当をまたぐ影響、重要度・総合判定、出力・投稿は親が扱い、内部サマリやエージェント名はレポートに含めない。
+
+## シニアレビューを加える
+
+`--senior-support` 指定時は、比較端点を固定し、PR説明の主張を検証した後、コードの評価と並行してシニアレビューを1回行う。`--reviewer-num` の人数には含めず、2以上の場合は他のレビュワーと同じメッセージで起動する。
+
+- 上記の子に渡すものと同じ固定入力・規約・静的レビューの制約と、変更目的の情報（outline、PR説明、`--issue` で整理した内容）、PR説明の主張の検証結果を渡す。担当範囲は全範囲とする。
+- 5観点の網羅は通常のレビューが担うため、重点は、変更目的に対する設計の妥当性、後から戻しにくい決定（データ、公開契約、外部との取り決め）、負荷増・依存先の停止・リリース途中の失敗で最初に壊れる箇所、リリースと運用の手順に絞る。
+- 採用した指摘は `references/review-criteria.md` の重要度を付け直し、通常の指摘と統合する。総合判定と `--submit` のReview種別にも同じ基準で反映する。
+- レポートの総合判定の前に、シニアレビューを加えたことと役職を記載する。不採用にした指摘と理由はチャットにだけ添える。
 
 ## 評価と報告
 

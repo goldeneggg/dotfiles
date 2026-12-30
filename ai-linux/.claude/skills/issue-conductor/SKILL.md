@@ -12,7 +12,7 @@ description: sub-issueを持つ親Issue（GitHub・Linear）または複数のIs
 ## 引数
 
 ```text
-<親Issue参照 | Issue参照 [Issue参照...]> [--commit | --commit-push | --commit-push-pr | --commit-push-pr-follow-once | --commit-push-pr-watch [<間隔>][,<最大監視回数>]] [--auto] [--wip] [--guidelines <パス[,パス...]>]
+<親Issue参照 | Issue参照 [Issue参照...]> [--commit | --commit-push | --commit-push-pr | --commit-push-pr-follow-once | --commit-push-pr-watch [<間隔>][,<最大監視回数>]] [--auto] [--wip] [--senior-support <role>] [--guidelines <パス[,パス...]>]
 ```
 
 Issue参照の形式はissue-performerと同じく、GitHub Issue番号（`#123`）、GitHub Issue URL、Linear Issue URLとする。1件だけ渡され、それがsub-issueを持たない場合は監督の対象がないため、issue-performerの利用を案内して止める。
@@ -22,6 +22,7 @@ Issue参照の形式はissue-performerと同じく、GitHub Issue番号（`#123`
 | 後処理オプション（`--commit` 〜 `--commit-push-pr-watch`） | `--commit-push-pr-watch` の値を含め、全memberのissue-performerへそのまま渡す。意味、包含関係、値の解釈はissue-performerに従う。値は起動コマンドを提示する前にissue-performerと同じ方法で検証する |
 | `--auto` | conductorの実行計画を提示したうえで、承認待ちを省略してmemberの起動コマンドを提示する。memberの確認事項は省略しない |
 | `--wip` | 全memberへそのまま渡す |
+| `--senior-support <role>` | 指定した役職（`tech-lead`、`staff-engineer`、`principal-engineer`、`cto`）が、conductorの実行計画を提示前に1回レビューする。同じ役職を全memberへも渡し、各memberは担当Issueの計画でレビューを受ける。指定時は、Issueツリーを取得する前に [シニアレビューの共通手順](../tech-senior/references/senior-support.md) を読み、値を確かめる |
 | `--guidelines` | 相対パスを呼び出し時のカレントディレクトリ基準で絶対パスへ解決し、元の順序で全memberへ渡す。conductor自身も冒頭で読み、計画に適用する |
 
 未知のオプションや対象を特定できない入力は、起動コマンドを提示する前に訂正を求める。
@@ -79,12 +80,22 @@ Issue本文と対象リポジトリの該当箇所を読み取りで確認し、
 
 選択肢は、全件が完了するまでの時間、人間の確認回数（コンフリクト解消の承認、レビューのやり直し）、手戻りのおそれの3点で比較する。conductorの目的は人間の確認負担を減らすことにあるため、速さだけで推奨案を選ばない。
 
+### シニアレビュー（`--senior-support` 指定時）
+
+実行計画の案ができたら、提示の前にシニアレビューへ渡し、採用した指摘を反映する。
+
+- 重点: 着手順と順次化の判断、変更箇所の重なりの見落とし、一部のPRだけがマージされて止まった場合に残る状態。
+- 個々のIssueの実装方法は、各memberが計画時に受けるレビューの対象とし、ここでは扱わない。
+- Issueの追加・分割・内容の変更に当たる提案は計画へ反映せず、スコープ外の発見として示す。
+- memberへ渡すのは役職の指定だけとする。レビューの指摘を、起動プロンプトやmemberへの指示に制約として加えない。
+
 ### 提示する内容
 
 - 作業単位のIssue一覧（番号・タイトル・依存先・最初の波で着手するか・member名）。依存関係が分岐・合流する場合は図示する
 - 各Issueの対象リポジトリのローカルパス。特定できないものは確認する
 - 同時に動かすmemberの数（既定値は `MAX_ACTIVE_MEMBERS = 3`）。人間が確認事項を捌ける量と、ローカル環境の負荷を抑えるための上限である。人間の指示があれば変える
 - memberへ渡すオプション
+- `--senior-support` 指定時は、シニアレビューの採否と理由。member 1件ごとにもレビューが1回走り、その分の時間と費用がかかること
 - 変更箇所の重なりと、それを踏まえた進め方の選択肢・推奨案
 - 依存関係から着手できない見込みのIssueと、その理由
 - conductorの名前と任意の改名の提案
@@ -106,7 +117,7 @@ cd '<対象リポジトリのメインworktreeの絶対パス>' && claude -n 'me
 起動プロンプトは改行を含まない1行とし、単一引用符で囲む。値に単一引用符が含まれる場合は `'\''` に置き換える。Issue参照は、別リポジトリのIssueを取り違えないようにURLへ正規化して渡す。
 
 ```text
-あなたはissue-conductor「<conductor名>」のmemberです。最初に <本スキルのbase directory>/references/member.md を読み、その規約に従ってください。担当作業: issue-performerスキルを引数 `<Issue URL> --worktree --auto [後処理オプション] [--wip] [--guidelines <絶対パス,...>]` で実行する。
+あなたはissue-conductor「<conductor名>」のmemberです。最初に <本スキルのbase directory>/references/member.md を読み、その規約に従ってください。担当作業: issue-performerスキルを引数 `<Issue URL> --worktree --auto [後処理オプション] [--wip] [--senior-support <role>] [--guidelines <絶対パス,...>]` で実行する。
 ```
 
 コンフリクト解消の一括許可を得た場合だけ、末尾に次の文を加える。

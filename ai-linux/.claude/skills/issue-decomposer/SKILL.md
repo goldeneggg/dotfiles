@@ -8,7 +8,7 @@ description: 大きなタスクを、全体概要を持つ親Issueと、着手�
 ## 引数
 
 ```text
-[作成内容の説明] [--type github|linear] [--project 名前または参照] [--status ステータス名] [--auto] [--dry-run] [--guidelines <パス[,パス...]>]
+[作成内容の説明] [--type github|linear] [--project 名前または参照] [--status ステータス名] [--auto] [--dry-run] [--senior-support <role>] [--guidelines <パス[,パス...]>]
 ```
 
 | オプション | 動作 |
@@ -18,6 +18,7 @@ description: 大きなタスクを、全体概要を持つ親Issueと、着手�
 | `--status` | GitHubではProjectのStatus、Linearではteamのワークフローステータスを指定する |
 | `--auto` | 内容を提示し、作成の許可が明確でない場合も承認を待たずに作成する |
 | `--dry-run` | 全Issueの本文ファイルとメタデータ案の作成までで止め、Issueは作成しない |
+| `--senior-support <role>` | 指定した役職（`tech-lead`、`staff-engineer`、`principal-engineer`、`cto`）が、分解案を起票前に1回レビューする。指定時は、リポジトリの確認を含む調査を始める前に [シニアレビューの共通手順](../tech-senior/references/senior-support.md) を読み、値を確かめる |
 
 `--guidelines` はカンマ区切りのローカルファイルパスを受け取る。各パスの前後の空白を除き、相対パスは呼び出し時のカレントディレクトリを基準に解決する。作業の冒頭ですべて読み、解決済みの絶対パスを後続のIssue作成にも引き継ぐ。空のパス、読込失敗、解消できない指示の競合があれば、影響する作業を進める前に確認する。
 
@@ -55,6 +56,12 @@ sub-issueは2件以上とし、次の基準をすべて満たす最小の成果�
 依存関係は循環のない有向グラフにする。循環が生じる場合は責務を統合または再分割して解消し、依存元が先になるトポロジカル順に並べる。タイトルには通し番号や独自IDを付けない。
 
 提示の前に、全sub-issueの完了条件で親の完了条件を満たせるか、責務が重複していないか、他のsub-issueの成果を前提にしながら依存先にしていないものがないかを確かめて直す。
+
+`--senior-support` 指定時は、直した分解案（親と全sub-issueのタイトル・目的・やること・完了条件、依存グラフ）を、ツリー全体で1回だけシニアレビューに渡す。`--dry-run` でも行う。
+
+- 重点: 分割の境界と依存順序、途中のsub-issueで作業が止まった場合に残る状態、「やらない」「既存の仕組みで済ませる」案を退けた理由の有無。
+- 依頼範囲内の採用分を分解案へ反映してから手順4へ進む。依頼にない提案は、issue-creatorの規則に従って追加候補として示す。採否と理由は一括提示に含める。
+- issue-creatorにはこのオプションを引き継がない。
 
 作成前の一括提示では、親Issueのタイトルと、全sub-issueの着手グループ・タイトル・依存先・単独成果を表で示す。依存関係が分岐・合流する場合は、issue-creatorの図示規則にも従う。本文には関係を文章で重複させず、GitHubではsub-issueとblocked by / blocking、Linearではparentとblocks / blocked byのrelationを使う。
 
