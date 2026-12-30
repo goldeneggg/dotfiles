@@ -13,6 +13,8 @@
 # init: 現時点のコメント・失敗check・approveを既知として記録し、監視の基準点にする。
 #   --include-existing 指定時は、approve以外の既存イベントを新規イベントとして出力してから記録する。
 # wait: 間隔ごとにPRを確認し、新規イベントの検出または停止条件で終了する。
+#   最大監視回数を省略した場合は、回数に達しても、未完了のCIがある間と、イベントを処理した
+#   直後の1回は監視を延長する。延長は監視開始（init）から40分以内に限る。
 # validate: SPECの書式だけを検証し、{"interval_seconds":N,"max_polls":M} を出力する。
 #   GitHub APIは呼ばない。PR作成前に値を確かめたい呼出し元のためにある。
 #   approveによる停止は、監視開始後のapproveがあり、現在のheadに未完了のCIがなく、
@@ -36,9 +38,12 @@ readonly DEFAULT_MAX_POLLS=5
 # 1回の監視でAPIを約6回呼ぶ。10秒未満にすると認証済みREST APIの
 # 上限（5,000回/時）に近づくため、下限を設ける。
 readonly MIN_INTERVAL_SECONDS=10
+# 完了しないcheckがあっても監視を終えるための上限。
+# issue-performerの --commit-push-pr-follow-once が初回CIを待つ上限と揃える。
+readonly EXTENSION_LIMIT_SECONDS=2400
 
 usage() {
-  sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit "${EXIT_USAGE_ERROR}"
 }
 
@@ -47,7 +52,8 @@ fail_usage() {
   exit "${EXIT_USAGE_ERROR}"
 }
 
-# SPECを解析し、INTERVAL_SECONDSとMAX_POLLSへ設定する。
+# SPECを解析し、INTERVAL_SECONDS・MAX_POLLS・EXTENDABLEへ設定する。
+# 回数が明示された場合は、利用者が決めた長さを優先して延長しない。
 parse_watch_spec() {
   local spec="$1"
   local interval="${spec}"
@@ -57,7 +63,11 @@ parse_watch_spec() {
     max_polls="${spec#*,}"
   fi
   [ -n "${interval}" ] || interval="${DEFAULT_INTERVAL}"
-  [ -n "${max_polls}" ] || max_polls="${DEFAULT_MAX_POLLS}"
+  EXTENDABLE=false
+  if [ -z "${max_polls}" ]; then
+    max_polls="${DEFAULT_MAX_POLLS}"
+    EXTENDABLE=true
+  fi
 
   if [[ ! "${interval}" =~ ^([1-9][0-9]*)([sm])$ ]]; then
     fail_usage "--watch '${spec}' の間隔 '${interval}' は不正です。30s や 5m のように <正の整数>s または <正の整数>m で指定してください"
@@ -196,8 +206,8 @@ run_init() {
     return 0
   fi
 
-  printf 'repo=%s\npr=%s\ninterval_seconds=%s\nmax_polls=%s\n' \
-    "${REPO}" "${PR_NUMBER}" "${INTERVAL_SECONDS}" "${MAX_POLLS}" >"${STATE_DIR}/config"
+  printf 'repo=%s\npr=%s\ninterval_seconds=%s\nmax_polls=%s\nextendable=%s\nstarted_at=%s\n' \
+    "${REPO}" "${PR_NUMBER}" "${INTERVAL_SECONDS}" "${MAX_POLLS}" "${EXTENDABLE}" "$(date +%s)" >"${STATE_DIR}/config"
   echo "${POLLS_DONE}" >"${STATE_DIR}/polls_done"
   # 開始前のapproveは停止条件に数えないため、approved_byは空で始める。
   : >"${STATE_DIR}/approved_by"
@@ -229,14 +239,23 @@ load_config() {
       pr) PR_NUMBER="${value}" ;;
       interval_seconds) INTERVAL_SECONDS="${value}" ;;
       max_polls) MAX_POLLS="${value}" ;;
+      extendable) EXTENDABLE="${value}" ;;
+      started_at) STARTED_AT="${value}" ;;
     esac
   done <"${STATE_DIR}/config"
   POLLS_DONE="$(cat "${STATE_DIR}/polls_done")"
 }
 
+# 次の確認を延長の上限までに終えられる場合だけ成功する。
+can_extend() {
+  [ "${EXTENDABLE}" = true ] || return 1
+  local elapsed=$(($(date +%s) - STARTED_AT))
+  [ $((elapsed + INTERVAL_SECONDS)) -le "${EXTENSION_LIMIT_SECONDS}" ]
+}
+
 run_wait() {
   load_config
-  if [ "${POLLS_DONE}" -ge "${MAX_POLLS}" ]; then
+  if [ "${POLLS_DONE}" -ge "${MAX_POLLS}" ] && ! can_extend; then
     PR_STATE="UNKNOWN"
     HEAD_SHA=""
     PENDING_CI="null"
@@ -279,7 +298,11 @@ run_wait() {
     if [ "${has_new_events}" = false ] && [ -s "${STATE_DIR}/approved_by" ] && [ "${PENDING_CI}" -eq 0 ]; then
       stop_reason='"approved"'
     elif [ "${POLLS_DONE}" -ge "${MAX_POLLS}" ]; then
-      stop_reason='"max_polls_reached"'
+      # 新規イベントの処理で修正をpushすると、CIはこの確認より後に始まる。
+      # そのCIを見逃さないよう、未完了のCIがなくても次の確認まで延長する。
+      if { [ "${has_new_events}" = false ] && [ "${PENDING_CI}" -eq 0 ]; } || ! can_extend; then
+        stop_reason='"max_polls_reached"'
+      fi
     fi
     if [ "${has_new_events}" = true ] || [ "${stop_reason}" != "null" ]; then
       print_status "${stop_reason}" "$(approved_by_json)"

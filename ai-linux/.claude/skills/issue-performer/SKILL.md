@@ -22,7 +22,7 @@ Issue参照先は1件指定する。受け付ける形式はGitHub Issue番号�
 | `--commit-push` | commit後にpush |
 | `--commit-push-pr` | commit・push後にDraft PRを作成し、起点がGitHub IssueならそのDevelopment欄にPRをリンク |
 | `--commit-push-pr-follow-once` | `--commit-push-pr`の処理後、新規PRの静的レビューと初回CIの確認を1回行い、失敗があれば対象を1件選んで修正・commit・pushする。その後、DraftならReady for reviewに変更 |
-| `--commit-push-pr-watch [<間隔>][,<最大監視回数>]` | `--commit-push-pr`の処理後、新規PRの静的レビューを投稿してReady for reviewに変更し、pr-fixerでCI失敗と新規レビューコメントを継続監視する。検出したものを1件ずつ修正・commit・pushし、コメントには返信する。値の書式と既定値（2分間隔で最大5回）はpr-fixerの`--watch`と同じ |
+| `--commit-push-pr-watch [<間隔>][,<最大監視回数>]` | `--commit-push-pr`の処理後、新規PRの静的レビューを投稿してReady for reviewに変更し、pr-fixerでCI失敗と新規レビューコメントを継続監視する。検出したものを1件ずつ修正・commit・pushし、コメントには返信する。値の書式と既定値（2分間隔で最大5回。回数を省略すると、未完了のCIがある間は監視開始から最長40分まで延長）はpr-fixerの`--watch`と同じ |
 | `--auto` | 計画を提示したうえで承認待ちを省略。後処理は暗黙に有効化しない |
 | `--wip` | 実装の大枠を作り、Lintと必要なビルドだけを実行。本スキルからテストコマンドを直接実行しない |
 
@@ -196,7 +196,7 @@ Issue番号は解決済みのIssue URLへ変換し、GitHub Issue URLまたはLi
 1. [pr-reviewer](../pr-reviewer/SKILL.md)を `$pr-reviewer "$pr_url" --output pr-thread-summary --issue "$issue_url"` で1回呼び出す。投稿の成否が不明な場合を含めて再呼び出ししない。失敗しても次へ進む。このReviewはgh認証ユーザーとして投稿され、pr-fixerの監視は自己ループを防ぐため自分の投稿を検出しない。そのため指摘は自動修正されず、人間のレビュアーの判断材料として残る。
 2. `gh pr view "$pr_url" --json isDraft --jq '.isDraft'` でDraft状態を確認する。`true`なら `gh pr ready "$pr_url"` でReady for reviewに変更し、再取得した `isDraft` が `false` であることを確認する。監視より先に行うのは、Draftのままでは多くのレビュー依頼やレビューbotが動かず、監視中のレビューコメントやapproveによる停止がほとんど起こらないためである。失敗しても監視は始め、結果を報告する。
 3. [pr-fixer](../pr-fixer/SKILL.md)を `$pr-fixer "$pr_url" --watch-include-existing [{値}] --commit-push-reply --issue "$issue_url"` で呼び出す。値は指定された場合だけ渡す。`--guidelines`指定時は、解決済み絶対パスを元の順序で追加する。`--worktree` は渡さず、現在の作業場所で実行する。`--watch` ではなく `--watch-include-existing` を使うのは、pushから監視開始までの間に失敗したCIや付いたコメントを、監視開始前の既存分として取りこぼさないためである。
-4. 停止条件、要判断のイベント、未完了・未検証の扱いはpr-fixerに従う。既定値（最長約10分）ではCIが完了しないことがあり、その場合は最後のpushに対するCIの結果を未確認として扱う。監視が終わった後に、監視の再開や追加のpr-fixer呼び出しは行わない。
+4. 停止条件、要判断のイベント、未完了・未検証の扱いはpr-fixerに従う。延長の上限（監視開始から40分）までにCIが完了しない場合や、明示した回数で先に監視が終わった場合は、最後のpushに対するCIの結果を未確認として扱う。監視が終わった後に、監視の再開や追加のpr-fixer呼び出しは行わない。
 
 Review投稿、Ready化、監視の各結果を区別して保持する。通信エラーや権限不足では成功済みの工程を取り消さず、Review投稿とReady化を重複実行しない。
 
